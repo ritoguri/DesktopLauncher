@@ -1,4 +1,4 @@
-param([string]$Url,[int]$LauncherPid)
+﻿param([string]$Url,[int]$LauncherPid)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 $temp=Join-Path $env:TEMP ('DesktopLauncher-'+[guid]::NewGuid())
@@ -16,7 +16,7 @@ try {
  $version=[regex]::Match($Url,'DesktopLauncher-v(\d+)\.zip$').Groups[1].Value
  $exe=Join-Path $new "DesktopLauncher-v$version.exe"
  $sources=@(Get-ChildItem $new -Filter *.cs | ForEach-Object {$_.FullName})
- & $csc /nologo /codepage:65001 /target:winexe "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll $sources
+ & $csc /nologo /codepage:65001 /target:winexe "/out:$exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll /r:System.Web.Extensions.dll $sources
  if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
  Copy-Item $root $backup -Recurse
  $data=Join-Path $env:LOCALAPPDATA 'DesktopLauncher'

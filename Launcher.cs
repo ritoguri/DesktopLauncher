@@ -166,7 +166,7 @@ public partial class Launcher : Form
         Font = new Font("Yu Gothic UI", 10);
         LoadAppearance();
         UpdateWallpaper();
-        BackColor = Background;
+        BackColor = Color.FromArgb(LayerAppearance().Background);
         ForeColor = TextColor;
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
@@ -265,8 +265,9 @@ public partial class Launcher : Form
         };
         Rectangle[] navigationBounds = LoadNavigationBounds();
         int navigationIndex = 0;
-        foreach (string name in sections)
+        foreach (string sectionName in sections)
         {
+            string name = sectionName;
             var button = MakeButton(name, 114);
             button.Bounds = navigationBounds[navigationIndex++];
             button.ContextMenuStrip = navigationMenu;
@@ -477,7 +478,7 @@ public partial class Launcher : Form
 
     private void ApplyNavigationColors()
     {
-        foreach (Button button in movableButtons.Keys.Where(button => movableButtons[button].StartsWith("tab-", StringComparison.Ordinal)))
+        foreach (Button button in movableButtons.Keys.Where(button => BaseId(movableButtons[button]).StartsWith("tab-", StringComparison.Ordinal)))
         {
             bool selected = button.Text == section;
             button.BackColor = selected ? Accent : Surface;
@@ -488,7 +489,7 @@ public partial class Launcher : Form
     private void ApplyAppearance()
     {
         ApplyTypography();
-        BackColor = Background;
+        BackColor = Color.FromArgb(LayerAppearance().Background);
         ForeColor = TextColor;
         date.ForeColor = key.ForeColor = TextColor;
         clock.ForeColor = Accent;
@@ -510,13 +511,14 @@ public partial class Launcher : Form
 
     private void UpdateWallpaper()
     {
-        if (ReferenceEquals(displayedWallpaper, appearance.Wallpaper)) return;
+        var effective=LayerAppearance();
+        if (ReferenceEquals(displayedWallpaper, effective.Wallpaper)) return;
         Bitmap next = null;
-        if (appearance.Wallpaper != null)
+        if (effective.Wallpaper != null)
         {
             try
             {
-                using (var stream = new MemoryStream(appearance.Wallpaper))
+                using (var stream = new MemoryStream(effective.Wallpaper))
                 using (var image = Image.FromStream(stream, true, true))
                     next = new Bitmap(image);
             }
@@ -525,13 +527,13 @@ public partial class Launcher : Form
         }
         if (wallpaper != null) wallpaper.Dispose();
         wallpaper = next;
-        displayedWallpaper = appearance.Wallpaper;
+        displayedWallpaper = effective.Wallpaper;
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         base.OnPaintBackground(e);
-        if (wallpaper == null || appearance.WallpaperOpacity <= 0) return;
+        if (wallpaper == null || LayerAppearance().WallpaperOpacity <= 0) return;
         Rectangle area = ClientRectangle;
         if (area.Width == 0 || area.Height == 0) return;
 
@@ -542,7 +544,7 @@ public partial class Launcher : Form
         using (var attributes = new System.Drawing.Imaging.ImageAttributes())
         {
             var colors = new System.Drawing.Imaging.ColorMatrix {
-                Matrix33 = Math.Min(100, appearance.WallpaperOpacity) / 100f
+                Matrix33 = Math.Min(100, LayerAppearance().WallpaperOpacity) / 100f
             };
             attributes.SetColorMatrix(colors);
             attributes.SetWrapMode(WrapMode.TileFlipXY);
@@ -601,7 +603,8 @@ public partial class Launcher : Form
 
     private void EditAppearance()
     {
-        if (editingAppearance) return;
+        if (mouseThrough) SetMouseThrough(false);
+            if (editingAppearance) return;
         editingAppearance = true;
         Appearance original = appearance;
         appearance = appearance.Copy();
@@ -637,7 +640,7 @@ public partial class Launcher : Form
                 var remove = new Button { Text = "画像を外す", Bounds = new Rectangle(245, 233, 77, 32),
                     Enabled = appearance.Wallpaper != null };
                 var opacity = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 25,
-                    Value = Math.Max(0, Math.Min(100, appearance.WallpaperOpacity)),
+                    Value = Math.Max(0, Math.Min(100, LayerAppearance().WallpaperOpacity)),
                     Bounds = new Rectangle(153, 280, 125, 43) };
                 var percent = new Label { Text = opacity.Value + "%", Bounds = new Rectangle(280, 282, 50, 24) };
                 choose.Click += delegate {
@@ -724,7 +727,7 @@ public partial class Launcher : Form
 
     protected override void OnHandleDestroyed(EventArgs e)
     {
-        UnregisterHotKey(Handle, 1);
+        UnregisterHotKey(Handle, 1); UnregisterHotKey(Handle,19);
         base.OnHandleDestroyed(e);
     }
 
@@ -745,8 +748,10 @@ public partial class Launcher : Form
             message.Result = IntPtr.Zero;
             return;
         }
+        if (message.Msg == 0x0312 && message.WParam.ToInt32() == 19) { SetMouseThrough(false); return; }
         if (message.Msg == 0x0312 && message.WParam.ToInt32() == 1)
         {
+            if (mouseThrough) SetMouseThrough(false);
             if (editingAppearance) return;
             if (Visible && WindowState == FormWindowState.Normal && ContainsFocus) Hide();
             else Reveal();
@@ -1241,6 +1246,7 @@ public partial class Launcher : Form
                 Math.Min(width, panel.ClientSize.Width - original.Left),
                 Math.Min(height, panel.ClientSize.Height - original.Top));
         }
+        if(global && !resizingButton && preferences.Snap) bounds=SnapBounds(button,bounds);
         Rectangle candidate = bounds;
         IEnumerable<Button> candidates = global ? (IEnumerable<Button>)movableButtons.Keys : panel.Controls.OfType<Button>();
         var otherButtons = candidates.Where(other => other != button && other.Visible).ToList();

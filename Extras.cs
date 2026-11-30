@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -12,7 +12,7 @@ public class LauncherPreferences {
     public ClockPart Date = new ClockPart();
     public string ActiveLayer;
     public bool ShowAllLayers;
-    public bool AutoUpdate;
+    public List<string> RemovedButtons = new List<string>(); public bool AutoUpdate; public bool Snap = true; public List<LayerCopy> Copies = new List<LayerCopy>();
     public Rectangle LayerBarBounds;
     public bool LayerBarCollapsed;
     public int Opacity = 100;
@@ -21,7 +21,7 @@ public class LauncherPreferences {
     public List<LayerSpec> Layers = new List<LayerSpec>();
     public List<LayerAssignment> Assignments = new List<LayerAssignment>();
 }
-public class LayerSpec { public string Name; public bool Hidden; public bool Locked; }
+public class LayerSpec { public string Name; public bool Hidden; public bool Locked; public Appearance BackgroundOverride; }
 public class LayerAssignment { public string Id; public string Layer; }
 public class LayoutSnapshot {
     public Size WindowSize;
@@ -45,7 +45,7 @@ public partial class Launcher {
         pinButton = pin;
         preferences = ReadLayout(PreferencesFile, new LauncherPreferences());
         EnsureLayers();
-        SetupLayerBar();
+        SetupLayerBar(); SetupV19(menu);
         Shown += delegate { CheckUpdate(false); };
         ApplyTypography();
         TopMost = preferences.Pinned; pin.Text = TopMost ? "固定解除" : "前面固定";
@@ -95,10 +95,10 @@ public partial class Launcher {
     private string LayerOf(string id) { var a=preferences.Assignments.Find(x=>x.Id==id); return a==null?preferences.Layers[0].Name:a.Layer; }
     private bool SameLayer(Button a, Button b) { return !movableButtons.ContainsKey(a)||!movableButtons.ContainsKey(b)||LayerOf(movableButtons[a])==LayerOf(movableButtons[b]); }
     private bool LayerVisible(string id) { var l=preferences.Layers.Find(x=>x.Name==LayerOf(id)); return l!=null && !l.Hidden && (preferences.ShowAllLayers || l.Name==preferences.ActiveLayer); }
-    private bool ButtonAllowed(string id) { bool cal=section=="カレンダー", shortcuts=section==ShortcutSection; switch(id){case "add": return section=="TODO"; case "edit": case "delete": return !shortcuts; case "google": case "refresh": case "agenda": return cal; case "arrange": return !cal; default:return true;} }
+    private bool ButtonAllowed(string id) { bool cal=section=="カレンダー", shortcuts=section==ShortcutSection; switch(BaseId(id)){case "add": return section=="TODO" || shortcuts; case "edit": case "delete": return !shortcuts; case "google": case "refresh": case "agenda": return cal; case "arrange": return !cal; default:return true;} }
     private void ApplyLayers() {
         if(compact || preferences.Layers.Count==0)return;
-        foreach(var layer in preferences.Layers) foreach(var item in movableButtons.Where(x=>LayerOf(x.Value)==layer.Name)) { item.Key.Visible=LayerVisible(item.Value) && ButtonAllowed(item.Value); if(item.Key.Visible)item.Key.BringToFront(); }
+        foreach(var layer in preferences.Layers) foreach(var item in movableButtons.Where(x=>LayerOf(x.Value)==layer.Name)) { item.Key.Visible=!preferences.RemovedButtons.Contains(item.Value) && LayerVisible(item.Value) && ButtonAllowed(item.Value); if(item.Key.Visible)item.Key.BringToFront(); }
         ApplyClockSettings();
         if(layerBar!=null) layerBar.BringToFront();
     }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -36,7 +36,7 @@ public partial class Launcher {
     }
     private void RefreshLayerVisibility() {
         foreach(var b in movableButtons.Keys)b.Visible=true;
-        RefreshList(); RebuildLayerBar();
+        ApplyLayerBackground(); RefreshList(); RebuildLayerBar();
     }
     private void DeleteLayer(LayerSpec layer) {
         if(preferences.Layers.Count<=1){MessageBox.Show("最後のレイヤーは削除できません。");return;}
@@ -48,6 +48,7 @@ public partial class Launcher {
     private void ResetLayer(LayerSpec layer) {
         if(MessageBox.Show(layer.Name+"の配置・サイズ・時計の外観を初期化しますか？","確認",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         foreach(var pair in movableButtons.Where(x=>LayerOf(x.Value)==layer.Name)) { Action restore; if(restoreButtons.TryGetValue(pair.Key,out restore))restore(); buttonPlacements.RemoveAll(x=>x.Id==pair.Value); }
+        layer.BackgroundOverride=null; ApplyLayerBackground();
         if(LayerOf("clock-widget")==layer.Name)preferences.Clock=new ClockPart();
         if(LayerOf("date-widget")==layer.Name)preferences.Date=new ClockPart();
         WriteXml(ButtonPlacementFile,buttonPlacements);SavePreferences();ApplyButtonPlacements();RefreshLayerVisibility();
@@ -80,8 +81,9 @@ public partial class Launcher {
             add(current.Hidden?"表示":"非表示",delegate{current.Hidden=!current.Hidden;SavePreferences();RefreshLayerVisibility();},false);
             add(current.Locked?"解除":"ロック",delegate{current.Locked=!current.Locked;SavePreferences();RebuildLayerBar();},false);
             add(preferences.ShowAllLayers?"個別表示":"全表示",delegate{preferences.ShowAllLayers=!preferences.ShowAllLayers;SavePreferences();RefreshLayerVisibility();},false);
+            add("ボタン追加",delegate{AddLayerButton(current);},false);
             add("管理",delegate{EditLayers();},false);
-            foreach(Button tab in layerTabs.Controls.OfType<Button>()) { var target=preferences.Layers.Find(x=>tab.Text==x.Name || tab.Text==x.Name+" (非表示)"); if(target==null)continue; var menu=new ContextMenuStrip(); menu.Items.Add("デフォルトに戻す",null,delegate{ResetLayer(target);}); menu.Items.Add("レイヤーを削除",null,delegate{DeleteLayer(target);}); tab.ContextMenuStrip=menu; tab.Disposed+=delegate{menu.Dispose();}; }
+            foreach(Button tab in layerTabs.Controls.OfType<Button>()) { var target=preferences.Layers.Find(x=>tab.Text==x.Name || tab.Text==x.Name+" (非表示)"); if(target==null)continue; var menu=new ContextMenuStrip(); menu.Items.Add("ボタンを追加",null,delegate{AddLayerButton(target);}); menu.Items.Add("背景設定",null,delegate{EditLayerBackground(target);}); menu.Items.Add("デフォルトに戻す",null,delegate{ResetLayer(target);}); menu.Items.Add("レイヤーを削除",null,delegate{DeleteLayer(target);}); tab.ContextMenuStrip=menu; tab.Disposed+=delegate{menu.Dispose();}; }
         }
         FitLayerBar();layerBar.Visible=!compact;
     }
