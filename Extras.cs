@@ -45,6 +45,7 @@ public partial class Launcher {
         pinButton = pin;
         preferences = ReadLayout(PreferencesFile, new LauncherPreferences());
         EnsureLayers();
+        SanitizeLayoutData();
         SetupLayerBar(); SetupV19(menu);
         Shown += delegate { CheckUpdate(false); };
         ApplyTypography();
@@ -87,15 +88,26 @@ public partial class Launcher {
             var save=new Button{Text="現在の配置を保存",AutoSize=true}; var load=new Button{Text="選択した配置に切替",AutoSize=true};
             Func<string> path=delegate { string n=names.Text.Trim(); if(n.Length==0 || n.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || n=="." || n=="..") return null; return Path.Combine(LayoutFolder,n+".xml"); };
             save.Click+=delegate { string f=path(); if(f==null)return; if(File.Exists(f)&&MessageBox.Show("上書きしますか？","確認",MessageBoxButtons.YesNo)!=DialogResult.Yes)return; if(WriteXml(f,new LayoutSnapshot{WindowSize=ClientSize,Buttons=buttonPlacements,PaneLocation=paneLocation,PaneSize=paneSize,Preferences=preferences}))d.Close(); };
-            load.Click+=delegate { string f=path(); if(f==null||!File.Exists(f))return; var x=ReadLayout<LayoutSnapshot>(f,null); if(x==null||x.Buttons==null||x.Preferences==null)return; foreach(var restore in restoreButtons.Values)restore(); buttonPlacements=x.Buttons; paneLocation=x.PaneLocation; paneSize=x.PaneSize; preferences=x.Preferences; EnsureLayers(); ClientSize=x.WindowSize; WriteXml(ButtonPlacementFile,buttonPlacements); WriteXml(PaneLocationFile,paneLocation); WriteXml(PaneSizeFile,paneSize); SavePreferences(); TopMost=preferences.Pinned; pinButton.Text=TopMost?"固定解除":"前面固定"; ApplyTypography(); ApplyButtonPlacements(); RefreshList(); RebuildLayerBar(); d.Close(); };
+            load.Click+=delegate { string f=path(); if(f==null||!File.Exists(f))return; var x=ReadLayout<LayoutSnapshot>(f,null); if(x==null||x.Buttons==null||x.Preferences==null)return; foreach(var restore in restoreButtons.Values)restore(); buttonPlacements=x.Buttons; paneLocation=x.PaneLocation; paneSize=x.PaneSize; preferences=x.Preferences; EnsureLayers(); SanitizeLayoutData(); ClientSize=x.WindowSize; WriteXml(ButtonPlacementFile,buttonPlacements); WriteXml(PaneLocationFile,paneLocation); WriteXml(PaneSizeFile,paneSize); SavePreferences(); TopMost=preferences.Pinned; pinButton.Text=TopMost?"固定解除":"前面固定"; ApplyTypography(); ApplyButtonPlacements(); RefreshList(); RebuildLayerBar(); d.Close(); };
             p.Controls.AddRange(new Control[]{new Label{Text="レイアウト名を入力または選択",AutoSize=true},names,save,load}); d.ShowDialog(this);
         }
     }
     private void EnsureLayers() { if(preferences.Layers.Count==0)preferences.Layers.Add(new LayerSpec{Name="レイヤー1"}); if(!preferences.Layers.Any(x=>x.Name==preferences.ActiveLayer)) preferences.ActiveLayer=preferences.Layers[0].Name; }
-    private string LayerOf(string id) { var a=preferences.Assignments.Find(x=>x.Id==id); return a==null?preferences.Layers[0].Name:a.Layer; }
+    private string LayerOf(string id) { var a=preferences.Assignments.Find(x=>x.Id==id); return a==null||!preferences.Layers.Any(x=>x.Name==a.Layer)?preferences.Layers[0].Name:a.Layer; }
+    private static readonly string[] ActionButtonIds = { "add", "edit", "done", "delete", "google", "refresh", "agenda", "arrange" };
+    private static readonly string[] HeaderButtonIds = { "clock-mode", "pin", "appearance", "hide" };
+    private bool IsPanelManagedId(string id) { return id != null && (id.StartsWith("tab-", StringComparison.Ordinal) || ActionButtonIds.Contains(id)); }
+    private bool IsCopyBlockedId(string id) { string b = id == null ? null : BaseId(id); return b != null && (ActionButtonIds.Contains(b) || HeaderButtonIds.Contains(b)); }
+    private void SanitizeLayoutData() {
+        bool dirty = preferences.Copies.RemoveAll(c => IsCopyBlockedId(c.Source)) > 0;
+        dirty |= preferences.Copies.RemoveAll(c => { if (c.Source == null || !c.Source.StartsWith("tab-", StringComparison.Ordinal)) return false; var a = preferences.Assignments.Find(x => x.Id == c.Id); return a == null || a.Layer == LayerOf(c.Source); }) > 0;
+        dirty |= preferences.Assignments.RemoveAll(a => a.Id != null && a.Id.StartsWith("copy-", StringComparison.Ordinal) && !preferences.Copies.Any(c => c.Id == a.Id)) > 0;
+        dirty |= preferences.Assignments.RemoveAll(a => !preferences.Layers.Any(l => l.Name == a.Layer)) > 0;
+        if (dirty) SavePreferences();
+    }
     private bool SameLayer(Button a, Button b) { return !movableButtons.ContainsKey(a)||!movableButtons.ContainsKey(b)||LayerOf(movableButtons[a])==LayerOf(movableButtons[b]); }
     private bool LayerVisible(string id) { var l=preferences.Layers.Find(x=>x.Name==LayerOf(id)); return l!=null && !l.Hidden && (preferences.ShowAllLayers || l.Name==preferences.ActiveLayer); }
-    private bool ButtonAllowed(string id) { bool cal=section=="カレンダー", shortcuts=section==ShortcutSection; switch(BaseId(id)){case "add": return section=="TODO" || shortcuts; case "edit": case "delete": return !shortcuts; case "google": case "refresh": case "agenda": return cal; case "arrange": return !cal; default:return true;} }
+    private bool ButtonAllowed(string id) { bool cal=section=="カレンダー", shortcuts=section==ShortcutSection; switch(BaseId(id)){case "add": return !cal; case "done": return section=="TODO"; case "edit": case "delete": return !shortcuts; case "google": case "refresh": case "agenda": return cal; case "arrange": return !cal; default:return true;} }
     private void ApplyLayers() {
         if(compact || preferences.Layers.Count==0)return;
         foreach(var layer in preferences.Layers) foreach(var item in movableButtons.Where(x=>LayerOf(x.Value)==layer.Name)) { item.Key.Visible=!preferences.RemovedButtons.Contains(item.Value) && LayerVisible(item.Value) && ButtonAllowed(item.Value); if(item.Key.Visible)item.Key.BringToFront(); }

@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 setlocal
 set "LAUNCHER_CSC=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if not exist "%LAUNCHER_CSC%" set "LAUNCHER_CSC=%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
@@ -7,11 +7,11 @@ if not exist "%LAUNCHER_CSC%" (
   pause
   exit /b 1
 )
-if not exist "%~dp0DesktopLauncher-v21.exe" (
-  "%LAUNCHER_CSC%" /nologo /codepage:65001 /target:winexe /out:"%~dp0DesktopLauncher-v21.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll "%~dp0Launcher.cs" "%~dp0GoogleCalendar.cs" "%~dp0Extras.cs" "%~dp0LayerBar.cs" "%~dp0ClockEditing.cs" "%~dp0Update.cs" "%~dp0V19.cs" /r:System.Web.Extensions.dll
+if not exist "%~dp0DesktopLauncher-v22.exe" (
+  "%LAUNCHER_CSC%" /nologo /codepage:65001 /target:winexe /out:"%~dp0DesktopLauncher-v22.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll "%~dp0Launcher.cs" "%~dp0GoogleCalendar.cs" "%~dp0Extras.cs" "%~dp0LayerBar.cs" "%~dp0ClockEditing.cs" "%~dp0Update.cs" "%~dp0V19.cs" /r:System.Web.Extensions.dll
   if errorlevel 1 (
     pause
     exit /b 1
   )
 )
-start "" "%~dp0DesktopLauncher-v21.exe"
+start "" "%~dp0DesktopLauncher-v22.exe"

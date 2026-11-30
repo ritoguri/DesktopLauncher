@@ -355,6 +355,14 @@ public partial class Launcher : Form
             var item = MenuShortcut();
             if (item != null) DeleteEntry(item);
         });
+        shortcutMenu.Items.Add("配置のみ削除", null, delegate {
+            var item = MenuShortcut();
+            if (item == null) return;
+            int? oldX = item.ShortcutX, oldY = item.ShortcutY;
+            item.ShortcutX = null; item.ShortcutY = null;
+            if (Save()) RebuildShortcuts();
+            else { item.ShortcutX = oldX; item.ShortcutY = oldY; }
+        });
         paneSize = LoadPaneSize();
         paneGrip.Size = new Size(18, 16);
         paneGrip.AccessibleName = "一覧エリアのサイズ変更";
@@ -411,6 +419,7 @@ public partial class Launcher : Form
         menu.Items.Add("終了", null, delegate { exiting = true; Close(); });
         tray.ContextMenuStrip = menu;
         SetupExtras(menu, pin);
+        ApplyButtonPlacements();
         tray.DoubleClick += delegate { Reveal(); };
 
         LoadEntries();
@@ -640,7 +649,7 @@ public partial class Launcher : Form
                 var remove = new Button { Text = "画像を外す", Bounds = new Rectangle(245, 233, 77, 32),
                     Enabled = appearance.Wallpaper != null };
                 var opacity = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 25,
-                    Value = Math.Max(0, Math.Min(100, LayerAppearance().WallpaperOpacity)),
+                    Value = Math.Max(0, Math.Min(100, appearance.WallpaperOpacity)),
                     Bounds = new Rectangle(153, 280, 125, 43) };
                 var percent = new Label { Text = opacity.Value + "%", Bounds = new Rectangle(280, 282, 50, 24) };
                 choose.Click += delegate {
@@ -723,6 +732,7 @@ public partial class Launcher : Form
         base.OnHandleCreated(e);
         bool registered = RegisterHotKey(Handle, 1, 0x4003, 0x20);
         key.Text = registered ? "Ctrl + Alt + Space" : "起動キー使用中・通知領域から開く";
+        if (throughKey) throughKey = RegisterHotKey(Handle, 19, 0x4003, 0x4D);
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
@@ -1291,8 +1301,11 @@ public partial class Launcher : Form
     private void ApplyButtonPlacements()
     {
         if (compact || buttonPlacements == null) return;
+        if (buttonPlacements.RemoveAll(saved => IsPanelManagedId(saved.Id) || (saved.Id.StartsWith("copy-", StringComparison.Ordinal) && (ActionButtonIds.Contains(BaseId(saved.Id)) || HeaderButtonIds.Contains(BaseId(saved.Id))))) > 0)
+            WriteXml(ButtonPlacementFile, buttonPlacements);
         foreach (var item in movableButtons)
         {
+            if (IsPanelManagedId(item.Value)) continue;
             Button button = item.Key;
             ButtonPlacement placement = buttonPlacements.Find(saved => saved.Id == item.Value);
             if (placement == null) continue;
@@ -1311,10 +1324,11 @@ public partial class Launcher : Form
     {
         if (compact) return;
         string id = movableButtons[button];
+        if (IsPanelManagedId(id)) return;
         string swapId = swap == null ? null : movableButtons[swap];
         var next = buttonPlacements.Where(saved => saved.Id != id && saved.Id != swapId).ToList();
         next.Add(new ButtonPlacement { Id = id, Bounds = bounds });
-        if (swap != null) next.Add(new ButtonPlacement { Id = swapId, Bounds = PanelBounds(button, this) });
+        if (swap != null && !IsPanelManagedId(swapId)) next.Add(new ButtonPlacement { Id = swapId, Bounds = PanelBounds(button, this) });
         if (!WriteXml(ButtonPlacementFile, next)) return;
         buttonPlacements = next;
         ApplyButtonPlacements();
