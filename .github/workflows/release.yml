@@ -1,0 +1,44 @@
+name: Build and publish DesktopLauncher
+on:
+  push:
+    branches: [main]
+    paths: ['VERSION']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: desktoplauncher-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ($v -notmatch '^\d+$') { throw 'Invalid VERSION' }
+          if (!(Select-String -Path Update.cs -Pattern "CurrentVersion\s*=\s*$v\s*;")) { throw 'Version mismatch' }
+          $dir = Join-Path $PWD 'dist/DesktopLauncher'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $sources = @(Get-ChildItem -File -Filter *.cs)
+          foreach ($name in @('Launcher.cs','GoogleCalendar.cs','Extras.cs','LayerBar.cs','ClockEditing.cs','Update.cs','V19.cs','Start.cmd','Update.ps1')) {
+            if (!(Test-Path $name)) { throw "Missing $name" }
+          }
+          $sources | Copy-Item -Destination $dir
+          Copy-Item Start.cmd,Update.ps1,README.txt -Destination $dir
+          $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /codepage:65001 /target:winexe "/out:$dir/DesktopLauncher-v$v.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll /r:System.Web.Extensions.dll $sources.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
+          Compress-Archive -Path $dir -DestinationPath "dist/DesktopLauncher-v$v.zip"
+          "VERSION_NUMBER=$v" >> $env:GITHUB_ENV
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:VERSION_NUMBER
+          gh release create "v$v" "dist/DesktopLauncher-v$v.zip" --target "${{ github.sha }}" --title "DesktopLauncher v$v" --generate-notes --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
