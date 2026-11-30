@@ -4,7 +4,7 @@
    展開した DesktopLauncher フォルダーはデスクトップなどに置けます。
 2. フォルダー内の Start.cmd をダブルクリックします。
    初回は Windows の .NET Framework 4.x でアプリを生成します。
-   次回以降は DesktopLauncher-v13.exe からも起動できます。
+   次回以降は DesktopLauncher-v15.exe からも起動できます。
 
 ・Ctrl + Alt + Space でウィンドウを表示／非表示に切り替えます。
   キーが他のアプリに割り当て済みの場合は通知領域から開けます。
@@ -66,5 +66,12 @@ Googleカレンダーを表示する
 ・一覧のすぐ下にある右下の斜線をドラッグすると、一覧エリアの幅と高さを変えられます。
 ・一覧エリアのサイズは各タブで共通です。変更は自動保存されます。
 
-・一覧の左下にある矢印をドラッグすると、一覧エリアを移動できます。
+・一覧の左下にある矢印をドラッグすると、緑の移動先ガイドが表示され、離すと一覧エリアが移動します。
 ・「配置を変える」では、上部のタブ・操作ボタンや下部の操作ボタンをウィンドウ内で移動できます。ショートカットは一覧エリア内で移動できます。
+
+V15 preview: tray/right-click menu includes display/startup, layouts, layers and GitHub release link. Automatic installation not implemented. Layers currently apply to registered buttons only.
+
+
+v16 preview: 常設レイヤー操作欄。左端↔で移動、右端◢でサイズ変更。−で折りたたみ。レイヤー選択は編集対象の指定。右クリックで登録済みボタンの所属変更。既存のレイヤー対象範囲（ボタンのみ）は維持。Windows動作未検証。
+
+ v17 preview: 時計・日付を個別に配置編集、右下で拡縮、右クリックで文字色・フォント・所属レイヤー設定。Windows未検証。

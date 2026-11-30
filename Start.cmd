@@ -7,11 +7,11 @@ if not exist "%LAUNCHER_CSC%" (
   pause
   exit /b 1
 )
-if not exist "%~dp0DesktopLauncher-v13.exe" (
-  "%LAUNCHER_CSC%" /nologo /codepage:65001 /target:winexe /out:"%~dp0DesktopLauncher-v13.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll "%~dp0Launcher.cs" "%~dp0GoogleCalendar.cs"
+if not exist "%~dp0DesktopLauncher-v18.exe" (
+  "%LAUNCHER_CSC%" /nologo /codepage:65001 /target:winexe /out:"%~dp0DesktopLauncher-v18.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll "%~dp0Launcher.cs" "%~dp0GoogleCalendar.cs" "%~dp0Extras.cs" "%~dp0LayerBar.cs" "%~dp0ClockEditing.cs" "%~dp0Update.cs"
   if errorlevel 1 (
     pause
     exit /b 1
   )
 )
-start "" "%~dp0DesktopLauncher-v13.exe"
+start "" "%~dp0DesktopLauncher-v18.exe"

@@ -51,7 +51,7 @@ public class ButtonPlacement
     public Rectangle Bounds;
 }
 
-public class Launcher : Form
+public partial class Launcher : Form
 {
     private Appearance appearance = new Appearance();
     private Color Background { get { return Color.FromArgb(appearance.Background); } }
@@ -95,6 +95,7 @@ public class Launcher : Form
     private readonly ContextMenuStrip navigationMenu = new ContextMenuStrip();
     private readonly Panel dropGuide = new Panel { Visible = false };
     private Color dropGuideColor;
+    private bool guideActive;
     private const string ShortcutSection = "ショートカット";
     private const int ShortcutWidth = 180;
     private const int ShortcutHeight = 45;
@@ -210,11 +211,11 @@ public class Launcher : Form
             if (compact) compactSize = ClientSize;
             else expandedSize = ClientSize;
             compact = !compact;
+            if(layerBar!=null) layerBar.Visible=!compact;
             navigation.Visible = content.Visible = key.Visible = !compact;
             MinimumSize = compact ? compactMinimum : expandedMinimum;
             ClientSize = compact ? compactSize : expandedSize;
-            clock.Width = compact ? 230 : 280;
-            date.Width = compact ? 225 : 280;
+            ApplyClockSettings();
             collapse.Location = new Point(ClientSize.Width - (compact ? 204 : 340), compact ? 20 : 24);
             pin.Location = new Point(ClientSize.Width - (compact ? 204 : 241), compact ? 60 : 24);
             settings.Location = new Point(ClientSize.Width - (compact ? 105 : 142), compact ? 60 : 24);
@@ -226,19 +227,20 @@ public class Launcher : Form
                 RefreshList();
             }
         };
-        pin.Click += delegate { if (arrangingShortcuts) return; TopMost = !TopMost; pin.Text = TopMost ? "固定解除" : "前面固定"; };
+        pin.Click += delegate { if (arrangingShortcuts) return; TopMost = !TopMost; pin.Text = TopMost ? "固定解除" : "前面固定"; preferences.Pinned = TopMost; SavePreferences(); };
         clock.BackColor = date.BackColor = key.BackColor = Color.Transparent;
         content.BackColor = navigation.BackColor = Color.Transparent;
         Controls.AddRange(new Control[] { clock, date, key, collapse, pin, settings, hide, navigation, content });
         foreach (Control control in new Control[] { key, collapse, pin, settings, hide })
             control.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         MouseDown += DragWindow;
-        clock.MouseDown += DragWindow;
-        date.MouseDown += DragWindow;
+        SetupClockEditing();
         key.MouseDown += DragWindow;
         SizeChanged += delegate {
             ApplyShape();
             if (!compact && content.Visible) ApplyButtonPlacements();
+            if(layerBar!=null) FitLayerBar();
+            ApplyClockSettings();
             Invalidate(true);
         };
         Paint += delegate(object sender, PaintEventArgs e) {
@@ -407,6 +409,7 @@ public class Launcher : Form
         menu.Items.Add("外観設定", null, delegate { Reveal(); EditAppearance(); });
         menu.Items.Add("終了", null, delegate { exiting = true; Close(); });
         tray.ContextMenuStrip = menu;
+        SetupExtras(menu, pin);
         tray.DoubleClick += delegate { Reveal(); };
 
         LoadEntries();
@@ -484,10 +487,12 @@ public class Launcher : Form
 
     private void ApplyAppearance()
     {
+        ApplyTypography();
         BackColor = Background;
         ForeColor = TextColor;
         date.ForeColor = key.ForeColor = TextColor;
         clock.ForeColor = Accent;
+        ApplyClockSettings();
         list.BackColor = Surface;
         list.ForeColor = TextColor;
         foreach (Button button in themedButtons)
@@ -497,6 +502,7 @@ public class Launcher : Form
             button.FlatAppearance.BorderColor = Accent;
         }
         ApplyNavigationColors();
+        if(layerBar!=null) RebuildLayerBar();
         ApplyShape();
         UpdateWallpaper();
         Invalidate(true);
@@ -862,6 +868,7 @@ public class Launcher : Form
         }
         ((Button)navigation.Tag).Visible = section == "TODO";
         ApplyNavigationColors();
+        ApplyLayers();
         if (hasShortcuts) return;
         Entry previous = preservePosition ? Selected() : null;
         int top = preservePosition && list.Items.Count > 0 ? list.TopIndex : 0;
@@ -934,19 +941,21 @@ public class Launcher : Form
             paneMoveGrip.Capture = true;
         };
         paneMoveGrip.MouseMove += delegate {
-            if (movingPane) LayoutPane(paneSize);
+            if (movingPane) ShowPlacementGuide(content, PaneTarget(paneSize), true);
         };
         paneMoveGrip.MouseUp += delegate(object sender, MouseEventArgs e) {
             if (!movingPane || e.Button != MouseButtons.Left) return;
-            Point location = new Point(paneMoveGrip.Left, list.Top);
+            Point location = PaneTarget(paneSize).Location;
             movingPane = false;
+            ClearPlacementGuide();
             paneMoveGrip.Capture = false;
             if (location != paneDragLocation && WriteXml(PaneLocationFile, location)) paneLocation = location;
             LayoutPane(paneSize);
         };
         paneMoveGrip.MouseCaptureChanged += delegate {
-            if (!movingPane || paneMoveGrip.Capture || !Control.MouseButtons.HasFlag(MouseButtons.Left)) return;
+            if (!movingPane || paneMoveGrip.Capture) return;
             movingPane = false;
+            ClearPlacementGuide();
             LayoutPane(paneSize);
         };
     }
@@ -1071,6 +1080,7 @@ public class Launcher : Form
     private void SetShortcutArrangement(bool enabled)
     {
         arrangingShortcuts = enabled;
+        clock.Cursor = date.Cursor = enabled ? Cursors.SizeAll : Cursors.Default;
         arrangeShortcuts.Text = enabled ? "配置を確定" : "配置を変える";
         navigationMenu.Items[0].Text = arrangeShortcuts.Text;
         foreach (Button button in movableButtons.Keys.Concat(shortcutButtons.Controls.OfType<Button>()))
@@ -1138,10 +1148,11 @@ public class Launcher : Form
                         button.Width - 3, button.Height - 3 - length);
         };
         button.MouseDown += delegate(object sender, MouseEventArgs e) {
-            if (!arrangingShortcuts || e.Button != MouseButtons.Left) return;
+            if (!arrangingShortcuts || e.Button != MouseButtons.Left || !CanEditLayer(button)) return;
             dragStart = e.Location;
             resizingButton = IsResizeCorner(button, e.Location);
             draggedShortcut = button;
+            button.Capture = true;
         };
         button.MouseMove += delegate(object sender, MouseEventArgs e) {
             if (draggedShortcut != button || e.Button != MouseButtons.Left)
@@ -1151,18 +1162,12 @@ public class Launcher : Form
                 return;
             }
             Size threshold = SystemInformation.DragSize;
-            if (!dropGuide.Visible && Math.Abs(e.X - dragStart.X) < threshold.Width / 2 &&
+            if (!guideActive && Math.Abs(e.X - dragStart.X) < threshold.Width / 2 &&
                 Math.Abs(e.Y - dragStart.Y) < threshold.Height / 2) return;
             Rectangle bounds;
             Button swap;
             bool allowed = GetPlacement(button, out bounds, out swap);
-            dropGuideColor = allowed ? Color.MediumSpringGreen : Color.LightCoral;
-            dropGuide.Parent = movableButtons.ContainsKey(button) ? this : button.Parent;
-            dropGuide.Bounds = bounds;
-            dropGuide.BackColor = Surface;
-            dropGuide.BringToFront();
-            dropGuide.Show();
-            dropGuide.Invalidate();
+            ShowPlacementGuide(movableButtons.ContainsKey(button) ? this : button.Parent, bounds, allowed);
         };
         button.MouseUp += delegate(object sender, MouseEventArgs e) {
             if (draggedShortcut != button || e.Button != MouseButtons.Left) return;
@@ -1190,9 +1195,29 @@ public class Launcher : Form
         return point.X >= button.Width - 12 && point.Y >= button.Height - 12;
     }
 
+    private void ShowPlacementGuide(Control parent, Rectangle bounds, bool allowed)
+    {
+        if (bounds.Width < 1 || bounds.Height < 1) return;
+        dropGuideColor = allowed ? Color.MediumSpringGreen : Color.LightCoral;
+        dropGuide.Parent = parent;
+        dropGuide.Bounds = bounds;
+        Region previous = dropGuide.Region;
+        Region outline = new Region(new Rectangle(Point.Empty, bounds.Size));
+        if (bounds.Width > 8 && bounds.Height > 8)
+            outline.Exclude(new Rectangle(4, 4, bounds.Width - 8, bounds.Height - 8));
+        dropGuide.Region = outline;
+        if (previous != null) previous.Dispose();
+        dropGuide.BackColor = dropGuideColor;
+        dropGuide.BringToFront();
+        dropGuide.Show();
+        guideActive = true;
+        dropGuide.Invalidate();
+    }
+
     private void ClearPlacementGuide()
     {
         draggedShortcut = null;
+        guideActive = false;
         dropGuide.Hide();
         dropGuide.Parent = null;
     }
@@ -1223,14 +1248,14 @@ public class Launcher : Form
         if (!panel.ClientRectangle.Contains(pointer) || bounds.Width < 55 || bounds.Height < 24) return false;
         if (global && !resizingButton)
         {
-            swap = otherButtons.FirstOrDefault(other => other.Size == button.Size && PanelBounds(other, panel).Contains(pointer));
+            swap = otherButtons.FirstOrDefault(other => SameLayer(button, other) && other.Size == button.Size && PanelBounds(other, panel).Contains(pointer));
             if (swap != null)
             {
                 bounds = PanelBounds(swap, panel);
                 return true;
             }
         }
-        return !otherButtons.Any(other => PanelBounds(other, panel).IntersectsWith(candidate));
+        return !otherButtons.Any(other => SameLayer(button, other) && PanelBounds(other, panel).IntersectsWith(candidate));
     }
 
     private static Rectangle PanelBounds(Button button, Control panel)
@@ -1245,7 +1270,7 @@ public class Launcher : Form
         button.ContextMenuStrip = navigationMenu;
         EnablePlacement(button);
         Control parent = button.Parent;
-        if (parent == this) return;
+
         int index = parent.Controls.GetChildIndex(button);
         Rectangle original = button.Bounds;
         restoreButtons.Add(button, delegate {
@@ -1273,6 +1298,7 @@ public class Launcher : Form
             button.Bounds = bounds;
             button.BringToFront();
         }
+        if(layerBar!=null) layerBar.BringToFront();
     }
 
     private void SaveButtonPlacement(Button button, Rectangle bounds, Button swap)
@@ -1286,6 +1312,7 @@ public class Launcher : Form
         if (!WriteXml(ButtonPlacementFile, next)) return;
         buttonPlacements = next;
         ApplyButtonPlacements();
+        ApplyLayers();
     }
 
     private void SaveShortcutPosition(Button button, Rectangle bounds)
