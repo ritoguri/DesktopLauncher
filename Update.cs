@@ -8,7 +8,7 @@ using System.ComponentModel;
 
 public partial class Launcher {
     private bool updateBusy;
-    private const int CurrentVersion=25;
+    private const int CurrentVersion=26;
     private void CheckUpdate(bool manual) {
         if(updateBusy)return;
         updateBusy=true;

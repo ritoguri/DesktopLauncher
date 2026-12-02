@@ -49,6 +49,7 @@ public class ButtonPlacement
 {
     public string Id;
     public Rectangle Bounds;
+    public bool ManuallyPlaced;
 }
 
 public partial class Launcher : Form
@@ -1307,11 +1308,11 @@ public partial class Launcher : Form
     private void ApplyButtonPlacements()
     {
         if (compact || buttonPlacements == null) return;
-        if (buttonPlacements.RemoveAll(saved => IsPanelManagedId(saved.Id) || (saved.Id.StartsWith("copy-", StringComparison.Ordinal) && (ActionButtonIds.Contains(BaseId(saved.Id)) || HeaderButtonIds.Contains(BaseId(saved.Id))))) > 0)
+        if (buttonPlacements.RemoveAll(saved => (IsPanelManagedId(saved.Id) && !saved.ManuallyPlaced) ||
+            (saved.Id.StartsWith("copy-", StringComparison.Ordinal) && IsCopyBlockedId(saved.Id))) > 0)
             WriteXml(ButtonPlacementFile, buttonPlacements);
         foreach (var item in movableButtons)
         {
-            if (IsPanelManagedId(item.Value)) continue;
             Button button = item.Key;
             ButtonPlacement placement = buttonPlacements.Find(saved => saved.Id == item.Value);
             if (placement == null) continue;
@@ -1330,11 +1331,11 @@ public partial class Launcher : Form
     {
         if (compact) return;
         string id = movableButtons[button];
-        if (IsPanelManagedId(id)) return;
         string swapId = swap == null ? null : movableButtons[swap];
         var next = buttonPlacements.Where(saved => saved.Id != id && saved.Id != swapId).ToList();
-        next.Add(new ButtonPlacement { Id = id, Bounds = bounds });
-        if (swap != null && !IsPanelManagedId(swapId)) next.Add(new ButtonPlacement { Id = swapId, Bounds = PanelBounds(button, this) });
+        next.Add(new ButtonPlacement { Id = id, Bounds = bounds, ManuallyPlaced = true });
+        if (swap != null)
+            next.Add(new ButtonPlacement { Id = swapId, Bounds = PanelBounds(button, this), ManuallyPlaced = true });
         if (!WriteXml(ButtonPlacementFile, next)) return;
         buttonPlacements = next;
         ApplyButtonPlacements();

@@ -10,8 +10,11 @@ public partial class Launcher {
     private ToolStripMenuItem assignLayerMenu;
     private bool CanEditLayer(Button b) {
         string id; if(!movableButtons.TryGetValue(b,out id)) return true;
-        var l=preferences.Layers.Find(x=>x.Name==LayerOf(id));
-        return l==null || (!l.Locked && l.Name==preferences.ActiveLayer);
+        return CanEditLayer(id);
+    }
+    private bool CanEditLayer(string id) {
+        var layer = preferences.Layers.Find(x => x.Name == LayerOf(id));
+        return layer == null || (!layer.Locked && (preferences.ShowAllLayers || layer.Name == preferences.ActiveLayer));
     }
     private void SetupLayerBar() {
         layerBar=new Panel { BorderStyle=BorderStyle.FixedSingle, BackColor=Surface };
