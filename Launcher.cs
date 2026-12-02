@@ -435,6 +435,7 @@ public partial class Launcher : Form
             UpdateClock();
             if (section == "カレンダー" && agendaDate != DateTime.Today) RefreshList(false);
             if (googleUrl.Length != 0 && !googleLoading && DateTime.UtcNow >= nextGoogleRefresh) RefreshGoogle();
+            CheckShiftEndAlert();
             CheckAlerts();
         };
         UpdateClock();
@@ -802,6 +803,11 @@ public partial class Launcher : Form
         {
             e.Cancel = true;
             Hide();
+            return;
+        }
+        if (shiftAudioBusy && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
             return;
         }
         timer.Stop();

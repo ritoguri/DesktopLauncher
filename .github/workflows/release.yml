@@ -24,11 +24,11 @@ jobs:
           $dir = Join-Path $PWD 'dist/DesktopLauncher'
           New-Item -ItemType Directory -Force $dir | Out-Null
           $sources = @(Get-ChildItem -File -Filter *.cs)
-          foreach ($name in @('Launcher.cs','GoogleCalendar.cs','Extras.cs','LayerBar.cs','ClockEditing.cs','Update.cs','V19.cs','Start.cmd','Update.ps1')) {
+          foreach ($name in @('Launcher.cs','GoogleCalendar.cs','Extras.cs','LayerBar.cs','ClockEditing.cs','Update.cs','V19.cs','ShiftAlerts.cs','shift-card.wav','shift-end.wav','Start.cmd','Update.ps1')) {
             if (!(Test-Path $name)) { throw "Missing $name" }
           }
           $sources | Copy-Item -Destination $dir
-          Copy-Item Start.cmd,Update.ps1,README.txt -Destination $dir
+          Copy-Item Start.cmd,Update.ps1,README.txt,shift-card.wav,shift-end.wav -Destination $dir
           $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /codepage:65001 /target:winexe "/out:$dir/DesktopLauncher-v$v.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll /r:System.Web.Extensions.dll $sources.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
