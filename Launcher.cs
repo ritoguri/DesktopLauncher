@@ -398,6 +398,7 @@ public partial class Launcher : Form
         };
         ConfigurePaneMoveGrip();
         content.Controls.AddRange(new Control[] { monthCalendar, list, shortcutButtons, googleStatus, actions, paneGrip, paneMoveGrip });
+        SetupWeather();
         content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         paneGrip.BringToFront();
         content.SizeChanged += delegate { LayoutPane(paneSize); };
@@ -434,6 +435,7 @@ public partial class Launcher : Form
         timer.Interval = 500;
         timer.Tick += delegate {
             UpdateClock();
+            RefreshWeather();
             if (section == "カレンダー" && agendaDate != DateTime.Today) RefreshList(false);
             if (googleUrl.Length != 0 && !googleLoading && DateTime.UtcNow >= nextGoogleRefresh) RefreshGoogle();
             CheckShiftEndAlert();
@@ -507,6 +509,8 @@ public partial class Launcher : Form
         ApplyClockSettings();
         list.BackColor = Surface;
         list.ForeColor = TextColor;
+        weatherPanel.BackColor = Surface;
+        weatherPanel.ForeColor = TextColor;
         foreach (Button button in themedButtons)
         {
             button.BackColor = Surface;
@@ -880,7 +884,7 @@ public partial class Launcher : Form
         googleSettings.Visible = googleRefresh.Visible = googleStatus.Visible = agendaRange.Visible = hasCalendar;
         agendaRange.Text = selectedCalendarDate.HasValue || showPast ? "今日から先" : "過去の予定";
         googleRefresh.Enabled = arrangingShortcuts || (googleUrl.Length != 0 && !googleLoading);
-        monthCalendar.Visible = hasCalendar;
+        monthCalendar.Visible = weatherPanel.Visible = hasCalendar;
         if (!compact)
         {
             MinimumSize = hasCalendar
@@ -997,9 +1001,9 @@ public partial class Launcher : Form
         if (!fillAvailable)
         {
             maxWidth -= paneMoveGrip.Left;
-            maxHeight -= list.Top;
+            maxHeight -= monthCalendar.Top;
         }
-        int minWidth = Math.Min(maxWidth, calendar ? monthCalendar.Width + 140 : 200);
+        int minWidth = Math.Min(maxWidth, calendar ? monthCalendar.Width + (weatherLocation == null ? 140 : 245) : 200);
         int minHeight = Math.Min(maxHeight, calendar ? monthCalendar.Height : 65);
         if (fillAvailable && requested.IsEmpty) return new Size(maxWidth, maxHeight);
         return new Size(Math.Max(minWidth, Math.Min(requested.Width, maxWidth)),
@@ -1022,7 +1026,15 @@ public partial class Launcher : Form
             Math.Max(0, Math.Min(requestedLocation.Y, limit.Height - size.Height)));
         int inset = section == "カレンダー" ? monthCalendar.Width + 12 : 0;
         monthCalendar.Location = location;
-        list.SetBounds(location.X + inset, location.Y, Math.Max(0, size.Width - inset), size.Height);
+        int weatherHeight = 0;
+        int listWidth = Math.Max(0, size.Width - inset);
+        if (inset > 0)
+        {
+            weatherHeight = WeatherPanelHeight;
+            weatherPanel.SetBounds(location.X + inset, location.Y, listWidth, weatherHeight - 4);
+            weatherLocationButton.Width = Math.Min(200, listWidth);
+        }
+        list.SetBounds(location.X + inset, location.Y + weatherHeight, listWidth, Math.Max(0, size.Height - weatherHeight));
         shortcutButtons.Bounds = new Rectangle(location, size);
         paneMoveGrip.Location = new Point(location.X, location.Y + size.Height);
         paneGrip.Location = new Point(location.X + Math.Max(0, size.Width - paneGrip.Width), paneMoveGrip.Top);
