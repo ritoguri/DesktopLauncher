@@ -410,7 +410,7 @@ public partial class Launcher : Form
         };
         ConfigurePaneMoveGrip();
         content.Controls.AddRange(new Control[] { monthCalendar, list, shortcutButtons, googleStatus, actions, paneGrip, paneMoveGrip });
-        SetupMarkdownMemo();
+        SetupPlainMemo();
         SetupWeather();
         content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         paneGrip.BringToFront();
@@ -528,8 +528,8 @@ public partial class Launcher : Form
         ApplyClockSettings();
         list.BackColor = Surface;
         list.ForeColor = TextColor;
-        memoInput.BackColor = memoPreview.BackColor = memoPanel.BackColor = Surface;
-        memoInput.ForeColor = memoPreview.ForeColor = memoPanel.ForeColor = TextColor;
+        memoInput.BackColor = Surface;
+        memoInput.ForeColor = TextColor;
         weatherPanel.BackColor = Surface;
         weatherPanel.ForeColor = TextColor;
         foreach (Button button in themedButtons)
@@ -899,7 +899,7 @@ public partial class Launcher : Form
         bool hasCalendar = section == "カレンダー";
         bool hasShortcuts = section == ShortcutSection;
         bool hasMemo = section == "メモ帳";
-        memoPanel.Visible = hasMemo;
+        memoInput.Visible = hasMemo;
         shortcutButtons.Visible = hasShortcuts;
         arrangeShortcuts.Visible = !hasCalendar;
         list.Visible = editButton.Visible = deleteButton.Visible = !hasShortcuts && !hasMemo;
@@ -918,7 +918,7 @@ public partial class Launcher : Form
         ((Button)navigation.Tag).Visible = section == "TODO";
         ApplyNavigationColors();
         ApplyLayers();
-        if (hasMemo) { memoPanel.BringToFront(); paneGrip.BringToFront(); paneMoveGrip.BringToFront(); SetMemoMode(memoPreviewMode, false); return; }
+        if (hasMemo) { memoInput.BringToFront(); paneGrip.BringToFront(); paneMoveGrip.BringToFront(); return; }
         if (hasShortcuts) return;
         Entry previous = preservePosition ? Selected() : null;
         int top = preservePosition && list.Items.Count > 0 ? list.TopIndex : 0;
@@ -1060,7 +1060,7 @@ public partial class Launcher : Form
         }
         list.SetBounds(location.X + inset, location.Y + weatherHeight, listWidth, Math.Max(0, size.Height - weatherHeight));
         shortcutButtons.Bounds = new Rectangle(location, size);
-        memoPanel.Bounds = new Rectangle(location, size);
+        memoInput.Bounds = new Rectangle(location, size);
         paneMoveGrip.Location = new Point(location.X, location.Y + size.Height);
         paneGrip.Location = new Point(location.X + Math.Max(0, size.Width - paneGrip.Width), paneMoveGrip.Top);
     }
@@ -1818,7 +1818,7 @@ public partial class Launcher : Form
             case "tab-TODO": return "やること一覧。左の○で完了・戻す。完了項目は7日後に削除されます。";
             case "tab-リマインダー": return "指定日時の通知を登録します。＋追加で新規登録できます。";
             case "tab-アラーム": return "指定時刻に繰り返し音を鳴らすアラームを管理します。";
-            case "tab-メモ帳": return "メモを入力・保存し、Markdown形式で表示します。";
+            case "tab-メモ帳": return "メモを自由に入力できます。入力内容は自動保存されます。";
             case "tab-カレンダー": return "日付と予定一覧を表示します。Google連携から予定を取り込めます。";
             case "clock-mode": return "時計だけの表示と通常表示を切り替えます。";
             case "pin": return "他のウィンドウより手前に表示する設定を切り替えます。";
@@ -1863,76 +1863,34 @@ public partial class Launcher : Form
         }
     }
 
-    private readonly Panel memoPanel = new Panel { Visible = false };
-    private readonly Panel memoBody = new Panel { Dock = DockStyle.Fill };
-    private bool memoPreviewMode;
-    private readonly TextBox memoInput = new TextBox { Multiline = true, AcceptsReturn = true, AcceptsTab = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, BorderStyle = BorderStyle.FixedSingle, Dock = DockStyle.Fill, ImeMode = ImeMode.On };
-    private readonly RichTextBox memoPreview = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, DetectUrls = false };
+    private readonly TextBox memoInput = new TextBox {
+        Multiline = true, AcceptsReturn = true, AcceptsTab = true,
+        ScrollBars = ScrollBars.Vertical, WordWrap = true,
+        BorderStyle = BorderStyle.FixedSingle, ImeMode = ImeMode.On,
+        Visible = false, Enabled = true, ReadOnly = false, TabStop = true
+    };
     private string MemoFile { get { return Path.Combine(Path.GetDirectoryName(file), "memo.md"); } }
-    private void SetupMarkdownMemo()
+    private void SetupPlainMemo()
     {
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false };
-        var editMemo = new Button { Text = "編集・入力", AutoSize = true };
-        var preview = new Button { Text = "プレビュー", AutoSize = true };
-        var status = new Label { AutoSize = true, Text = "自動保存" };
-        toolbar.Controls.Add(editMemo); toolbar.Controls.Add(preview); toolbar.Controls.Add(status);
-        memoBody.Controls.Add(memoInput);
-        memoPanel.Controls.Add(memoBody); memoPanel.Controls.Add(toolbar);
-        content.Controls.Add(memoPanel);
-        memoInput.ReadOnly = false; memoInput.TabStop = true;
-        toolbar.BringToFront();
-        SetMemoMode(false, false);
-        memoPanel.VisibleChanged += delegate { if (memoPanel.Visible) SetMemoMode(memoPreviewMode, !memoPreviewMode); };
+        content.Controls.Add(memoInput);
+        memoInput.BringToFront();
         try { if (File.Exists(MemoFile)) memoInput.Text = File.ReadAllText(MemoFile); }
-        catch (Exception ex) { memoInput.ReadOnly = true; status.Text = "読み込み失敗（元データ保護）: " + ex.Message; }
+        catch (Exception ex) {
+            memoInput.ReadOnly = true;
+            helpTips.SetToolTip(memoInput, "メモを読み込めませんでした。元データを保護しています: " + ex.Message);
+            Shown += delegate { tray.ShowBalloonTip(5000, Text, "メモ読み込み失敗。元データ保護のため編集を停止しました。", ToolTipIcon.Warning); };
+        }
         memoInput.TextChanged += delegate {
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(MemoFile));
                 string temp = MemoFile + ".tmp";
                 File.WriteAllText(temp, memoInput.Text, new System.Text.UTF8Encoding(false));
                 if (File.Exists(MemoFile)) File.Replace(temp, MemoFile, null); else File.Move(temp, MemoFile);
-                status.Text = "保存済み";
-            } catch (Exception ex) { status.Text = "保存失敗: " + ex.Message; }
+                helpTips.SetToolTip(memoInput, "自動保存済み");
+            } catch (Exception ex) {
+                helpTips.SetToolTip(memoInput, "保存失敗: " + ex.Message);
+                tray.ShowBalloonTip(5000, Text, "メモ保存失敗: " + ex.Message, ToolTipIcon.Warning);
+            }
         };
-        editMemo.Click += delegate { SetMemoMode(false, true); };
-        preview.Click += delegate { SetMemoMode(true, false); };
-        memoInput.MouseDown += delegate { Activate(); memoInput.Focus(); };
-    }
-    private void SetMemoMode(bool preview, bool focus)
-    {
-        memoPreviewMode = preview;
-        Control target = preview ? (Control)memoPreview : memoInput;
-        if (preview) RenderMarkdownMemo();
-        if (target.Parent != memoBody) { memoBody.Controls.Clear(); memoBody.Controls.Add(target); }
-        target.Dock = DockStyle.Fill; target.Show();
-        if (!preview && focus && memoInput.CanFocus) { Activate(); memoInput.Select(); memoInput.Focus(); }
-    }
-    private void RenderMarkdownMemo()
-    {
-        memoPreview.Clear();
-        bool fenced = false;
-        foreach (string raw in memoInput.Text.Replace("\r\n", "\n").Split('\n'))
-        {
-            if (raw.TrimStart().StartsWith("```")) { fenced = !fenced; continue; }
-            string line = raw; float size = Font.Size; FontStyle style = FontStyle.Regular;
-            string family = fenced ? "Consolas" : Font.FontFamily.Name;
-            if (!fenced) {
-                var h = System.Text.RegularExpressions.Regex.Match(line, @"^(#{1,6})\s+(.+)$");
-                if (h.Success) { size += Math.Max(2, 10 - h.Groups[1].Length * 2); style = FontStyle.Bold; line = h.Groups[2].Value; }
-                line = System.Text.RegularExpressions.Regex.Replace(line, @"^\s*[-*+]\s+\[ \]\s+", "☐ ");
-                line = System.Text.RegularExpressions.Regex.Replace(line, @"^\s*[-*+]\s+\[[xX]\]\s+", "☑ ");
-                line = System.Text.RegularExpressions.Regex.Replace(line, @"^\s*[-*+]\s+", "• ");
-            }
-            var parts = fenced ? new[]{line} : System.Text.RegularExpressions.Regex.Split(line, @"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)");
-            foreach (string part in parts) {
-                string value = part; FontStyle st = style; string ff = family;
-                if (!fenced && part.StartsWith("**") && part.EndsWith("**") && part.Length > 4) { st |= FontStyle.Bold; value = part.Substring(2, part.Length-4); }
-                else if (!fenced && part.StartsWith("*") && part.EndsWith("*") && part.Length > 2) { st |= FontStyle.Italic; value = part.Substring(1, part.Length-2); }
-                else if (!fenced && part.StartsWith("`") && part.EndsWith("`") && part.Length > 2) { ff = "Consolas"; value = part.Substring(1, part.Length-2); }
-                using (var f = new Font(ff, size, st)) { memoPreview.SelectionFont = f; memoPreview.SelectionColor = TextColor; memoPreview.AppendText(value); }
-            }
-            memoPreview.AppendText(Environment.NewLine);
-        }
-        memoPreview.SelectionStart = 0; memoPreview.ScrollToCaret();
     }
 }
