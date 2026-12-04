@@ -128,7 +128,7 @@ public partial class Launcher : Form
     private DateTime agendaDate = DateTime.Today;
     private readonly NotifyIcon tray = new NotifyIcon();
     private readonly Timer timer = new Timer();
-    private readonly string[] sections = { "TODO", "リマインダー", "アラーム", "カレンダー", ShortcutSection };
+    private readonly string[] sections = { "TODO", "リマインダー", "メモ帳", "カレンダー", ShortcutSection };
     private string section = "TODO";
     private bool exiting;
     private bool alertOpen;
@@ -173,7 +173,7 @@ public partial class Launcher : Form
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
         MaximizeBox = false;
-        ClientSize = new Size(650, 485);
+        ClientSize = new Size(800, 600);
         expandedMinimum = new Size(650, 355);
         compactMinimum = new Size(459, 112);
         compactSize = compactMinimum;
@@ -287,7 +287,7 @@ public partial class Launcher : Form
             RegisterMovableButton(button, "tab-" + name);
         }
 
-        content.SetBounds(26, 164, 598, 301);
+        content.SetBounds(26, 164, ClientSize.Width - 52, ClientSize.Height - 184);
         list.SetBounds(0, 0, 598, 250);
         list.IntegralHeight = false;
         list.HorizontalScrollbar = true;
@@ -314,7 +314,7 @@ public partial class Launcher : Form
         editButton = edit;
         deleteButton = delete;
         add.Click += delegate {
-            if (arrangingShortcuts) return;
+            if (arrangingShortcuts || section == "メモ帳") return;
             if (section == ShortcutSection) EditShortcut(null);
             else EditEntry(null);
         };
@@ -410,6 +410,7 @@ public partial class Launcher : Form
         };
         ConfigurePaneMoveGrip();
         content.Controls.AddRange(new Control[] { monthCalendar, list, shortcutButtons, googleStatus, actions, paneGrip, paneMoveGrip });
+        SetupMarkdownMemo();
         SetupWeather();
         content.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
         paneGrip.BringToFront();
@@ -527,6 +528,8 @@ public partial class Launcher : Form
         ApplyClockSettings();
         list.BackColor = Surface;
         list.ForeColor = TextColor;
+        memoInput.BackColor = memoPreview.BackColor = memoPanel.BackColor = Surface;
+        memoInput.ForeColor = memoPreview.ForeColor = memoPanel.ForeColor = TextColor;
         weatherPanel.BackColor = Surface;
         weatherPanel.ForeColor = TextColor;
         foreach (Button button in themedButtons)
@@ -895,9 +898,11 @@ public partial class Launcher : Form
     {
         bool hasCalendar = section == "カレンダー";
         bool hasShortcuts = section == ShortcutSection;
+        bool hasMemo = section == "メモ帳";
+        memoPanel.Visible = hasMemo;
         shortcutButtons.Visible = hasShortcuts;
         arrangeShortcuts.Visible = !hasCalendar;
-        list.Visible = editButton.Visible = deleteButton.Visible = !hasShortcuts;
+        list.Visible = editButton.Visible = deleteButton.Visible = !hasShortcuts && !hasMemo;
         agendaDate = DateTime.Today;
         googleSettings.Visible = googleRefresh.Visible = googleStatus.Visible = agendaRange.Visible = hasCalendar;
         agendaRange.Text = selectedCalendarDate.HasValue || showPast ? "今日から先" : "過去の予定";
@@ -913,7 +918,7 @@ public partial class Launcher : Form
         ((Button)navigation.Tag).Visible = section == "TODO";
         ApplyNavigationColors();
         ApplyLayers();
-        if (hasShortcuts) return;
+        if (hasShortcuts || hasMemo) return;
         Entry previous = preservePosition ? Selected() : null;
         int top = preservePosition && list.Items.Count > 0 ? list.TopIndex : 0;
         list.BeginUpdate();
@@ -1054,6 +1059,7 @@ public partial class Launcher : Form
         }
         list.SetBounds(location.X + inset, location.Y + weatherHeight, listWidth, Math.Max(0, size.Height - weatherHeight));
         shortcutButtons.Bounds = new Rectangle(location, size);
+        memoPanel.Bounds = new Rectangle(location, size);
         paneMoveGrip.Location = new Point(location.X, location.Y + size.Height);
         paneGrip.Location = new Point(location.X + Math.Max(0, size.Width - paneGrip.Width), paneMoveGrip.Top);
     }
@@ -1668,7 +1674,7 @@ public partial class Launcher : Form
     {
         if (alertOpen || alertsPaused || editingAppearance) return;
         DateTime now = DateTime.Now;
-        var due = entries.Where(item => (item.Kind == "アラーム" || item.Kind == "リマインダー") &&
+        var due = entries.Where(item => item.Kind == "リマインダー" &&
             item.When <= now && (item.Daily ? item.LastAlert.Date < now.Date &&
             now.TimeOfDay >= item.When.TimeOfDay : item.LastAlert == DateTime.MinValue))
             .OrderBy(item => item.When).FirstOrDefault();
@@ -1691,7 +1697,7 @@ public partial class Launcher : Form
             {
                 sound.Tick += delegate { SystemSounds.Exclamation.Play(); };
                 SystemSounds.Exclamation.Play();
-                if (due.Kind == "アラーム") sound.Start();
+
                 using (var alert = new Form { Text = due.Kind, TopMost = true, Font = Font,
                     StartPosition = FormStartPosition.CenterScreen, ClientSize = new Size(410, 155),
                     FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false })
@@ -1854,5 +1860,64 @@ public partial class Launcher : Form
             topics.SelectedIndex = selected >= 0 ? selected : 0;
             dialog.ShowDialog(this);
         }
+    }
+
+    private readonly Panel memoPanel = new Panel { Visible = false };
+    private readonly RichTextBox memoInput = new RichTextBox { Dock = DockStyle.Fill, DetectUrls = false, AcceptsTab = true };
+    private readonly RichTextBox memoPreview = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, DetectUrls = false };
+    private string MemoFile { get { return Path.Combine(Path.GetDirectoryName(file), "memo.md"); } }
+    private void SetupMarkdownMemo()
+    {
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false };
+        var preview = new CheckBox { Text = "プレビュー", AutoSize = true, Appearance = System.Windows.Forms.Appearance.Button };
+        var status = new Label { AutoSize = true, Text = "自動保存" };
+        toolbar.Controls.Add(preview); toolbar.Controls.Add(status);
+        memoPanel.Controls.Add(memoInput); memoPanel.Controls.Add(memoPreview); memoPanel.Controls.Add(toolbar);
+        memoPreview.Visible = false;
+        content.Controls.Add(memoPanel); toolbar.BringToFront();
+        try { if (File.Exists(MemoFile)) memoInput.Text = File.ReadAllText(MemoFile); }
+        catch (Exception ex) { memoInput.ReadOnly = true; status.Text = "読み込み失敗: " + ex.Message; }
+        memoInput.TextChanged += delegate {
+            try {
+                Directory.CreateDirectory(Path.GetDirectoryName(MemoFile));
+                string temp = MemoFile + ".tmp";
+                File.WriteAllText(temp, memoInput.Text, new System.Text.UTF8Encoding(false));
+                if (File.Exists(MemoFile)) File.Replace(temp, MemoFile, null); else File.Move(temp, MemoFile);
+                status.Text = "保存済み";
+            } catch (Exception ex) { status.Text = "保存失敗: " + ex.Message; }
+        };
+        preview.CheckedChanged += delegate {
+            if (preview.Checked) RenderMarkdownMemo();
+            memoInput.Visible = !preview.Checked; memoPreview.Visible = preview.Checked;
+            toolbar.BringToFront();
+        };
+    }
+    private void RenderMarkdownMemo()
+    {
+        memoPreview.Clear();
+        bool fenced = false;
+        foreach (string raw in memoInput.Text.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (raw.TrimStart().StartsWith("```")) { fenced = !fenced; continue; }
+            string line = raw; float size = Font.Size; FontStyle style = FontStyle.Regular;
+            string family = fenced ? "Consolas" : Font.FontFamily.Name;
+            if (!fenced) {
+                var h = System.Text.RegularExpressions.Regex.Match(line, @"^(#{1,6})\s+(.+)$");
+                if (h.Success) { size += Math.Max(2, 10 - h.Groups[1].Length * 2); style = FontStyle.Bold; line = h.Groups[2].Value; }
+                line = System.Text.RegularExpressions.Regex.Replace(line, @"^\s*[-*+]\s+\[ \]\s+", "☐ ");
+                line = System.Text.RegularExpressions.Regex.Replace(line, @"^\s*[-*+]\s+\[[xX]\]\s+", "☑ ");
+                line = System.Text.RegularExpressions.Regex.Replace(line, @"^\s*[-*+]\s+", "• ");
+            }
+            var parts = fenced ? new[]{line} : System.Text.RegularExpressions.Regex.Split(line, @"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)");
+            foreach (string part in parts) {
+                string value = part; FontStyle st = style; string ff = family;
+                if (!fenced && part.StartsWith("**") && part.EndsWith("**") && part.Length > 4) { st |= FontStyle.Bold; value = part.Substring(2, part.Length-4); }
+                else if (!fenced && part.StartsWith("*") && part.EndsWith("*") && part.Length > 2) { st |= FontStyle.Italic; value = part.Substring(1, part.Length-2); }
+                else if (!fenced && part.StartsWith("`") && part.EndsWith("`") && part.Length > 2) { ff = "Consolas"; value = part.Substring(1, part.Length-2); }
+                using (var f = new Font(ff, size, st)) { memoPreview.SelectionFont = f; memoPreview.SelectionColor = TextColor; memoPreview.AppendText(value); }
+            }
+            memoPreview.AppendText(Environment.NewLine);
+        }
+        memoPreview.SelectionStart = 0; memoPreview.ScrollToCaret();
     }
 }
