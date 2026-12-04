@@ -433,6 +433,9 @@ public partial class Launcher : Form
         menu.Items.Add("終了", null, delegate { exiting = true; Close(); });
         tray.ContextMenuStrip = menu;
         SetupExtras(menu, pin);
+        menu.Items.Add("使い方・取扱説明書", null, delegate { Reveal(); ShowLauncherHelp(); });
+        navigationMenu.Items.Add("このボタンの使い方", null, delegate { var b = navigationMenu.SourceControl as Button; string id; if (b != null && movableButtons.TryGetValue(b, out id)) ShowLauncherHelp(BaseId(id)); else ShowLauncherHelp(); });
+        navigationMenu.Items.Add("取扱説明書", null, delegate { ShowLauncherHelp(); });
         ApplyButtonPlacements();
         tray.DoubleClick += delegate { Reveal(); };
 
@@ -1109,6 +1112,7 @@ public partial class Launcher : Form
                 } while (occupied.Any(rectangle => rectangle.IntersectsWith(bounds)));
             }
             var button = MakeButton(item.Title, ShortcutWidth);
+            helpTips.SetToolTip(button, "登録したファイル・アプリ・URLを開きます。右クリックで編集・削除できます。");
             button.Bounds = bounds;
             button.AutoEllipsis = true;
             button.Tag = item;
@@ -1316,6 +1320,7 @@ public partial class Launcher : Form
     private void RegisterMovableButton(Button button, string id)
     {
         movableButtons.Add(button, id);
+        helpTips.SetToolTip(button, HelpFor(BaseId(id)));
         button.ContextMenuStrip = navigationMenu;
         EnablePlacement(button);
         Control parent = button.Parent;
@@ -1796,5 +1801,57 @@ public partial class Launcher : Form
         }
         else TextRenderer.DrawText(e.Graphics,value,e.Font,e.Bounds,color,flags);
         e.DrawFocusRectangle();
+    }
+
+    private readonly ToolTip helpTips = new ToolTip { InitialDelay = 550, ReshowDelay = 150, AutoPopDelay = 12000, ShowAlways = true };
+    private static string HelpFor(string id)
+    {
+        switch (id) {
+            case "tab-TODO": return "やること一覧。左の○で完了・戻す。完了項目は7日後に削除されます。";
+            case "tab-リマインダー": return "指定日時の通知を登録します。＋追加で新規登録できます。";
+            case "tab-アラーム": return "指定時刻に繰り返し音を鳴らすアラームを管理します。";
+            case "tab-メモ帳": return "メモを入力・保存し、Markdown形式で表示します。";
+            case "tab-カレンダー": return "日付と予定一覧を表示します。Google連携から予定を取り込めます。";
+            case "clock-mode": return "時計だけの表示と通常表示を切り替えます。";
+            case "pin": return "他のウィンドウより手前に表示する設定を切り替えます。";
+            case "appearance": return "背景画像、色などの外観を変更します。";
+            case "hide": return "画面を隠します。通知領域のアイコンから再表示できます。";
+            case "add": return "現在の一覧に新しい項目を登録します。";
+            case "edit": return "選択中の項目を編集します。";
+            case "done": return "選択中のTODOを完了、または未完了に戻します。";
+            case "delete": return "選択中の項目を確認して削除します。";
+            case "google": return "Googleカレンダーの非公開iCal URLを設定します。";
+            case "refresh": return "Googleカレンダーの予定を再取得します。";
+            case "agenda": return "過去の予定と今日以降の予定を切り替えます。";
+            case "arrange": return "配置モードを切り替えます。ボタンをドラッグして移動し、右下でサイズを変更できます。";
+            default: return id != null && id.StartsWith("tab-") ? "この一覧を開きます。ショートカットでは登録したアプリやファイルを起動できます。" : "右クリックメニューから配置や設定を確認できます。";
+        }
+    }
+    private void ShowLauncherHelp(string selectedId = null)
+    {
+        using (var dialog = new Form { Text = "ランチャー 使い方・取扱説明書 (v" + CurrentVersion + ")", Width = 760, Height = 540, StartPosition = FormStartPosition.CenterScreen, TopMost = TopMost, Font = Font })
+        {
+            var topics = new ListBox { Dock = DockStyle.Left, Width = 205, IntegralHeight = false };
+            var detail = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, DetectUrls = false, BackColor = SystemColors.Window };
+            var ids = movableButtons.Select(x => BaseId(x.Value)).Distinct().ToList();
+            var names = ids.Select(id => movableButtons.First(x => BaseId(x.Value) == id).Key.Text).ToList();
+            var descriptions = ids.Select(id => HelpFor(id)).ToList();
+            names.AddRange(new[]{"レイヤー管理","自由配置・サイズ変更","表示・起動設定","レイアウト保存","勤務別音声通知","バージョン更新","困ったとき"});
+            descriptions.AddRange(new[]{
+                "レイヤーバーで表示するレイヤーを切り替えます。＋で追加、管理で順序や所属を変更します。ロック中のレイヤーは配置変更できません。",
+                "配置を変えるを押し、ボタンをドラッグして移動します。右下のグリップでサイズ変更します。終わったら配置を確定します。右クリックの配置削除は元の登録データとは別です。",
+                "右クリックの表示・起動設定から最前面、Windows起動時の自動起動、透明度、フォントを設定できます。",
+                "右クリックのレイアウト保存・切替で現在の配置に名前を付けて保存できます。",
+                "Googleカレンダーの勤務予定に応じ、早番16:20・16:30、遅番15:45・翌日00:30に音声を再生する機能です。ランチャーの起動とGoogle連携が必要です。",
+                "右クリックの最新版を確認 (GitHub) で正式リリースを確認できます。完全自動更新が有効な場合は更新を自動実行します。",
+                "ランチャーが見えないときは通知領域のアイコン、または Ctrl + Alt + Space で表示してください。予定が表示されないときはGoogle連携と更新を確認してください。"
+            });
+            topics.Items.AddRange(names.ToArray());
+            topics.SelectedIndexChanged += delegate { int i=topics.SelectedIndex; if(i>=0) detail.Text=names[i]+Environment.NewLine+Environment.NewLine+descriptions[i]; };
+            dialog.Controls.Add(detail); dialog.Controls.Add(topics);
+            int selected = ids.IndexOf(selectedId);
+            topics.SelectedIndex = selected >= 0 ? selected : 0;
+            dialog.ShowDialog(this);
+        }
     }
 }
