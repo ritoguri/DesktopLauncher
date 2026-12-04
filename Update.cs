@@ -8,6 +8,9 @@ using System.ComponentModel;
 
 public partial class Launcher {
     private bool updateBusy;
+    private int lastNotifiedUpdate;
+    private DateTime nextUpdateCheckUtc = DateTime.UtcNow.AddHours(1);
+    private sealed class ReleaseNotice { public int Version; public string Url; public string Notes; }
     private const int CurrentVersion=27;
     private void CheckUpdate(bool manual) {
         if(updateBusy)return;
@@ -23,15 +26,25 @@ public partial class Launcher {
                 if(version<=CurrentVersion)return;
                 string url="https://github.com/ritoguri/DesktopLauncher/releases/download/v"+version+"/DesktopLauncher-v"+version+".zip";
                 if(!json.Contains(url))throw new Exception("更新用ZIPが公開されていません。");
-                e.Result=url;
+                string notes = "";
+                var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+                serializer.MaxJsonLength = int.MaxValue;
+                var release = serializer.DeserializeObject(json) as System.Collections.Generic.Dictionary<string, object>;
+                object body;
+                if(release != null && release.TryGetValue("body",out body) && body != null) notes = body.ToString();
+                e.Result=new ReleaseNotice { Version=version, Url=url, Notes=notes };
             }
         };
         worker.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e){
             updateBusy=false;
             if(e.Error!=null){if(manual)MessageBox.Show(e.Error.Message,"更新確認");return;}
-            string url=e.Result as string;
-            if(url==null){if(manual)MessageBox.Show("最新版です (v"+CurrentVersion+")");return;}
-            if(!preferences.AutoUpdate && MessageBox.Show("最新版を取得して再起動しますか？","更新",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+            var release=e.Result as ReleaseNotice;
+            if(release==null){if(manual)MessageBox.Show("最新版です (v"+CurrentVersion+")");return;}
+            if(!manual && lastNotifiedUpdate==release.Version)return;
+            lastNotifiedUpdate=release.Version;
+            string url=release.Url;
+            tray.ShowBalloonTip(8000,"ランチャー更新のお知らせ","v"+CurrentVersion+" → v"+release.Version+" が利用できます。",ToolTipIcon.Info);
+            if(!preferences.AutoUpdate && !ShowReleaseNotice(release))return;
             try {
                 string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Update.ps1");
                 if(!File.Exists(script))throw new Exception("Update.ps1 がありません。");
@@ -39,5 +52,24 @@ public partial class Launcher {
             }catch(Exception ex){MessageBox.Show(ex.Message);}
         };
         worker.RunWorkerAsync();
+    }
+
+    private bool ShowReleaseNotice(ReleaseNotice release) {
+        using(var d=new Form { Text="バージョンアップのお知らせ", Width=590, Height=460, StartPosition=FormStartPosition.CenterScreen, TopMost=TopMost, Font=Font }) {
+            var header=new Label { Dock=DockStyle.Top, Height=55, Text="  現在 v"+CurrentVersion+"   →   新バージョン v"+release.Version, TextAlign=System.Drawing.ContentAlignment.MiddleLeft };
+            var notes=new TextBox { Dock=DockStyle.Fill, Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, Text=string.IsNullOrWhiteSpace(release.Notes)?"更新内容はリリースページで確認できます。":release.Notes.Replace("\r\n","\n").Replace("\n",Environment.NewLine) };
+            var bar=new FlowLayoutPanel { Dock=DockStyle.Bottom, Height=45, FlowDirection=FlowDirection.RightToLeft };
+            var later=new Button { Text="あとで", AutoSize=true, DialogResult=DialogResult.Cancel };
+            var install=new Button { Text="今すぐ更新", AutoSize=true, DialogResult=DialogResult.OK };
+            bar.Controls.Add(later);bar.Controls.Add(install);
+            d.Controls.Add(notes);d.Controls.Add(header);d.Controls.Add(bar);
+            d.CancelButton=later;
+            return d.ShowDialog(this)==DialogResult.OK;
+        }
+    }
+    private void PollUpdateNotice() {
+        if(DateTime.UtcNow<nextUpdateCheckUtc)return;
+        nextUpdateCheckUtc=DateTime.UtcNow.AddHours(1);
+        CheckUpdate(false);
     }
 }
