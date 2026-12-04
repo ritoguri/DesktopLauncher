@@ -454,6 +454,7 @@ public partial class Launcher : Form
             RefreshWeather();
             if (section == "カレンダー" && agendaDate != DateTime.Today) RefreshList(false);
             if (googleUrl.Length != 0 && !googleLoading && DateTime.UtcNow >= nextGoogleRefresh) RefreshGoogle();
+            PollUpdateNotice();
             CheckShiftEndAlert();
             CheckAlerts();
             if (DateTime.UtcNow >= nextTodoMaintenanceUtc) MaintainCompletedTodos();
