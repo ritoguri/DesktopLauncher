@@ -107,7 +107,7 @@ public partial class Launcher {
     }
     private bool SameLayer(Button a, Button b) { return !movableButtons.ContainsKey(a)||!movableButtons.ContainsKey(b)||LayerOf(movableButtons[a])==LayerOf(movableButtons[b]); }
     private bool LayerVisible(string id) { var l=preferences.Layers.Find(x=>x.Name==LayerOf(id)); return l!=null && !l.Hidden && (preferences.ShowAllLayers || l.Name==preferences.ActiveLayer); }
-    private bool ButtonAllowed(string id) { bool cal=section=="カレンダー", shortcuts=section==ShortcutSection; switch(BaseId(id)){case "add": return !cal; case "done": return section=="TODO"; case "edit": case "delete": return !shortcuts; case "google": case "refresh": case "agenda": return cal; case "arrange": return !cal; default:return true;} }
+    private bool ButtonAllowed(string id) { bool cal=section=="カレンダー", shortcuts=section==ShortcutSection; switch(BaseId(id)){case "add": return !cal && section!="メモ帳"; case "done": return section=="TODO"; case "edit": case "delete": return !shortcuts && section!="メモ帳"; case "google": case "refresh": case "agenda": return cal; case "arrange": return !cal; default:return true;} }
     private void ApplyLayers() {
         if(compact || preferences.Layers.Count==0)return;
         foreach(var layer in preferences.Layers) foreach(var item in movableButtons.Where(x=>LayerOf(x.Value)==layer.Name)) { item.Key.Visible=!preferences.RemovedButtons.Contains(item.Value) && LayerVisible(item.Value) && ButtonAllowed(item.Value); if(item.Key.Visible)item.Key.BringToFront(); }
