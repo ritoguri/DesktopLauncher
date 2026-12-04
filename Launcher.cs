@@ -23,6 +23,7 @@ public class Entry
     public int ShortcutHeight;
     public DateTime When;
     public bool Done;
+    public DateTime CompletedAtUtc;
     public bool Daily;
     public DateTime LastAlert;
     public bool AllDay;
@@ -292,7 +293,20 @@ public partial class Launcher : Form
         list.HorizontalScrollbar = true;
         list.BackColor = Surface;
         list.ForeColor = TextColor;
-        list.DoubleClick += delegate { EditSelected(); };
+        list.DrawMode = DrawMode.OwnerDrawFixed;
+        list.ItemHeight = Math.Max(24, Font.Height + 8);
+        list.DrawItem += DrawTodoRow;
+        list.MouseClick += delegate(object sender, MouseEventArgs e) {
+            if (arrangingShortcuts || section != "TODO" || e.Button != MouseButtons.Left || e.X > 32 || e.Clicks != 1) return;
+            int index = list.IndexFromPoint(e.Location);
+            if (index == ListBox.NoMatches) return;
+            var row = list.Items[index] as Row;
+            if (row != null && row.Entry.Kind == "TODO") ToggleTodo(row.Entry);
+        };
+        list.MouseDoubleClick += delegate(object sender, MouseEventArgs e) {
+            if (section == "TODO" && e.X <= 32) return;
+            if (!arrangingShortcuts) EditSelected();
+        };
         var add = MakeButton("＋ 追加", 108);
         var edit = MakeButton("編集", 84);
         var done = MakeButton("完了／戻す", 106);
@@ -309,9 +323,7 @@ public partial class Launcher : Form
             if (arrangingShortcuts) return;
             Entry item = Selected();
             if (item == null || item.Kind != "TODO") return;
-            item.Done = !item.Done;
-            if (!Save()) item.Done = !item.Done;
-            RefreshList();
+            ToggleTodo(item);
         };
         delete.Click += delegate {
             if (arrangingShortcuts) return;
@@ -425,6 +437,7 @@ public partial class Launcher : Form
         tray.DoubleClick += delegate { Reveal(); };
 
         LoadEntries();
+        MaintainCompletedTodos();
         RebuildShortcuts();
         try { googleUrl = GoogleCalendar.ReadUrl(GoogleFile); }
         catch (Exception) { googleStatus.Text = "Google連携の設定を読み込めませんでした。"; }
@@ -440,6 +453,7 @@ public partial class Launcher : Form
             if (googleUrl.Length != 0 && !googleLoading && DateTime.UtcNow >= nextGoogleRefresh) RefreshGoogle();
             CheckShiftEndAlert();
             CheckAlerts();
+            if (DateTime.UtcNow >= nextTodoMaintenanceUtc) MaintainCompletedTodos();
         };
         UpdateClock();
         timer.Start();
@@ -1537,6 +1551,7 @@ public partial class Launcher : Form
                 }
                 var item = new Entry { Kind = kind, Title = value, When = when, Daily = daily.Checked,
                     Done = existing != null && existing.Done,
+                    CompletedAtUtc = existing == null ? DateTime.MinValue : existing.CompletedAtUtc,
                     LastAlert = scheduleChanged ? DateTime.MinValue : existing.LastAlert };
                 int index = existing == null ? entries.Count : entries.IndexOf(existing);
                 if (existing == null) entries.Add(item);
@@ -1728,5 +1743,58 @@ public partial class Launcher : Form
             MessageBox.Show("保存できませんでした。\n" + error.Message);
             return false;
         }
+    }
+
+    private DateTime nextTodoMaintenanceUtc;
+    private void ToggleTodo(Entry item)
+    {
+        if (item == null || item.Kind != "TODO") return;
+        bool oldDone = item.Done;
+        DateTime oldCompleted = item.CompletedAtUtc;
+        item.Done = !item.Done;
+        item.CompletedAtUtc = item.Done ? DateTime.UtcNow : DateTime.MinValue;
+        if (!Save()) { item.Done = oldDone; item.CompletedAtUtc = oldCompleted; }
+        RefreshList();
+    }
+    private void MaintainCompletedTodos()
+    {
+        DateTime now = DateTime.UtcNow;
+        nextTodoMaintenanceUtc = now.AddMinutes(1);
+        var legacy = entries.Where(x => x.Kind == "TODO" && x.Done && x.CompletedAtUtc == DateTime.MinValue).ToList();
+        var expired = entries.Where(x => x.Kind == "TODO" && x.Done && x.CompletedAtUtc != DateTime.MinValue && x.CompletedAtUtc <= now.AddDays(-7)).ToList();
+        if (legacy.Count == 0 && expired.Count == 0) return;
+        var before = entries.ToList();
+        foreach (var x in legacy) x.CompletedAtUtc = now;
+        entries.RemoveAll(x => expired.Contains(x));
+        if (!Save()) {
+            entries = before;
+            foreach (var x in legacy) x.CompletedAtUtc = DateTime.MinValue;
+            nextTodoMaintenanceUtc = now.AddHours(1);
+        }
+        RefreshList();
+    }
+    private void DrawTodoRow(object sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= list.Items.Count) return;
+        e.DrawBackground();
+        var row = list.Items[e.Index] as Row;
+        string value = list.Items[e.Index].ToString();
+        Color color = (e.State & DrawItemState.Selected) != 0 ? SystemColors.HighlightText : list.ForeColor;
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+        if (row != null && row.Entry.Kind == "TODO" && !row.Agenda)
+        {
+            TextRenderer.DrawText(e.Graphics, row.Entry.Done ? "✓" : "○", e.Font, new Rectangle(e.Bounds.X+5,e.Bounds.Y,24,e.Bounds.Height),color,flags);
+            string title = row.Entry.Title ?? "";
+            string suffix = row.Entry.When == DateTime.MinValue ? "" : "  ・ " + row.Entry.When.ToString("M/d");
+            using (var font = new Font(e.Font, row.Entry.Done ? e.Font.Style | FontStyle.Strikeout : e.Font.Style))
+                TextRenderer.DrawText(e.Graphics,title+suffix,font,new Rectangle(e.Bounds.X+32,e.Bounds.Y,Math.Max(0,e.Bounds.Width-32),e.Bounds.Height),color,flags);
+        }
+        else if (row != null && row.Entry.Kind == "TODO" && row.Entry.Done)
+        {
+            using (var font = new Font(e.Font,e.Font.Style | FontStyle.Strikeout))
+                TextRenderer.DrawText(e.Graphics,value,font,e.Bounds,color,flags);
+        }
+        else TextRenderer.DrawText(e.Graphics,value,e.Font,e.Bounds,color,flags);
+        e.DrawFocusRectangle();
     }
 }
