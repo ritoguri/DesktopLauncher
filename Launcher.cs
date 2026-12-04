@@ -1866,16 +1866,17 @@ public partial class Launcher : Form
     private readonly Panel memoPanel = new Panel { Visible = false };
     private readonly Panel memoBody = new Panel { Dock = DockStyle.Fill };
     private bool memoPreviewMode;
-    private readonly RichTextBox memoInput = new RichTextBox { Dock = DockStyle.Fill, DetectUrls = false, AcceptsTab = true };
+    private readonly TextBox memoInput = new TextBox { Multiline = true, AcceptsReturn = true, AcceptsTab = true, ScrollBars = ScrollBars.Vertical, WordWrap = true, BorderStyle = BorderStyle.FixedSingle, Dock = DockStyle.Fill, ImeMode = ImeMode.On };
     private readonly RichTextBox memoPreview = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, DetectUrls = false };
     private string MemoFile { get { return Path.Combine(Path.GetDirectoryName(file), "memo.md"); } }
     private void SetupMarkdownMemo()
     {
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, WrapContents = false };
-        var preview = new CheckBox { Text = "プレビュー", AutoSize = true, Appearance = System.Windows.Forms.Appearance.Button };
+        var editMemo = new Button { Text = "編集・入力", AutoSize = true };
+        var preview = new Button { Text = "プレビュー", AutoSize = true };
         var status = new Label { AutoSize = true, Text = "自動保存" };
-        toolbar.Controls.Add(preview); toolbar.Controls.Add(status);
-        memoBody.Controls.Add(memoPreview); memoBody.Controls.Add(memoInput);
+        toolbar.Controls.Add(editMemo); toolbar.Controls.Add(preview); toolbar.Controls.Add(status);
+        memoBody.Controls.Add(memoInput);
         memoPanel.Controls.Add(memoBody); memoPanel.Controls.Add(toolbar);
         content.Controls.Add(memoPanel);
         memoInput.ReadOnly = false; memoInput.TabStop = true;
@@ -1883,7 +1884,7 @@ public partial class Launcher : Form
         SetMemoMode(false, false);
         memoPanel.VisibleChanged += delegate { if (memoPanel.Visible) SetMemoMode(memoPreviewMode, !memoPreviewMode); };
         try { if (File.Exists(MemoFile)) memoInput.Text = File.ReadAllText(MemoFile); }
-        catch (Exception ex) { memoInput.ReadOnly = true; status.Text = "読み込み失敗: " + ex.Message; }
+        catch (Exception ex) { memoInput.ReadOnly = true; status.Text = "読み込み失敗（元データ保護）: " + ex.Message; }
         memoInput.TextChanged += delegate {
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(MemoFile));
@@ -1893,15 +1894,18 @@ public partial class Launcher : Form
                 status.Text = "保存済み";
             } catch (Exception ex) { status.Text = "保存失敗: " + ex.Message; }
         };
-        preview.CheckedChanged += delegate {
-            SetMemoMode(preview.Checked, !preview.Checked);
-        };
+        editMemo.Click += delegate { SetMemoMode(false, true); };
+        preview.Click += delegate { SetMemoMode(true, false); };
+        memoInput.MouseDown += delegate { Activate(); memoInput.Focus(); };
     }
     private void SetMemoMode(bool preview, bool focus)
     {
         memoPreviewMode = preview;
-        if (preview) { RenderMarkdownMemo(); memoInput.Hide(); memoPreview.Show(); memoPreview.BringToFront(); }
-        else { memoPreview.Hide(); memoInput.Show(); memoInput.BringToFront(); if (focus && memoInput.CanFocus) memoInput.Focus(); }
+        Control target = preview ? (Control)memoPreview : memoInput;
+        if (preview) RenderMarkdownMemo();
+        if (target.Parent != memoBody) { memoBody.Controls.Clear(); memoBody.Controls.Add(target); }
+        target.Dock = DockStyle.Fill; target.Show();
+        if (!preview && focus && memoInput.CanFocus) { Activate(); memoInput.Select(); memoInput.Focus(); }
     }
     private void RenderMarkdownMemo()
     {
