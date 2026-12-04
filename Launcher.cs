@@ -918,7 +918,8 @@ public partial class Launcher : Form
         ((Button)navigation.Tag).Visible = section == "TODO";
         ApplyNavigationColors();
         ApplyLayers();
-        if (hasShortcuts || hasMemo) return;
+        if (hasMemo) { memoPanel.BringToFront(); paneGrip.BringToFront(); paneMoveGrip.BringToFront(); SetMemoMode(memoPreviewMode, false); return; }
+        if (hasShortcuts) return;
         Entry previous = preservePosition ? Selected() : null;
         int top = preservePosition && list.Items.Count > 0 ? list.TopIndex : 0;
         list.BeginUpdate();
@@ -1863,6 +1864,8 @@ public partial class Launcher : Form
     }
 
     private readonly Panel memoPanel = new Panel { Visible = false };
+    private readonly Panel memoBody = new Panel { Dock = DockStyle.Fill };
+    private bool memoPreviewMode;
     private readonly RichTextBox memoInput = new RichTextBox { Dock = DockStyle.Fill, DetectUrls = false, AcceptsTab = true };
     private readonly RichTextBox memoPreview = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, DetectUrls = false };
     private string MemoFile { get { return Path.Combine(Path.GetDirectoryName(file), "memo.md"); } }
@@ -1872,9 +1875,13 @@ public partial class Launcher : Form
         var preview = new CheckBox { Text = "プレビュー", AutoSize = true, Appearance = System.Windows.Forms.Appearance.Button };
         var status = new Label { AutoSize = true, Text = "自動保存" };
         toolbar.Controls.Add(preview); toolbar.Controls.Add(status);
-        memoPanel.Controls.Add(memoInput); memoPanel.Controls.Add(memoPreview); memoPanel.Controls.Add(toolbar);
-        memoPreview.Visible = false;
-        content.Controls.Add(memoPanel); toolbar.BringToFront();
+        memoBody.Controls.Add(memoPreview); memoBody.Controls.Add(memoInput);
+        memoPanel.Controls.Add(memoBody); memoPanel.Controls.Add(toolbar);
+        content.Controls.Add(memoPanel);
+        memoInput.ReadOnly = false; memoInput.TabStop = true;
+        toolbar.BringToFront();
+        SetMemoMode(false, false);
+        memoPanel.VisibleChanged += delegate { if (memoPanel.Visible) SetMemoMode(memoPreviewMode, !memoPreviewMode); };
         try { if (File.Exists(MemoFile)) memoInput.Text = File.ReadAllText(MemoFile); }
         catch (Exception ex) { memoInput.ReadOnly = true; status.Text = "読み込み失敗: " + ex.Message; }
         memoInput.TextChanged += delegate {
@@ -1887,10 +1894,14 @@ public partial class Launcher : Form
             } catch (Exception ex) { status.Text = "保存失敗: " + ex.Message; }
         };
         preview.CheckedChanged += delegate {
-            if (preview.Checked) RenderMarkdownMemo();
-            memoInput.Visible = !preview.Checked; memoPreview.Visible = preview.Checked;
-            toolbar.BringToFront();
+            SetMemoMode(preview.Checked, !preview.Checked);
         };
+    }
+    private void SetMemoMode(bool preview, bool focus)
+    {
+        memoPreviewMode = preview;
+        if (preview) { RenderMarkdownMemo(); memoInput.Hide(); memoPreview.Show(); memoPreview.BringToFront(); }
+        else { memoPreview.Hide(); memoInput.Show(); memoInput.BringToFront(); if (focus && memoInput.CanFocus) memoInput.Focus(); }
     }
     private void RenderMarkdownMemo()
     {
