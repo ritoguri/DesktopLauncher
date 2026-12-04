@@ -11,7 +11,7 @@ public partial class Launcher {
     private int lastNotifiedUpdate;
     private DateTime nextUpdateCheckUtc = DateTime.UtcNow.AddHours(1);
     private sealed class ReleaseNotice { public int Version; public string Url; public string Notes; }
-    private const int CurrentVersion=30;
+    private const int CurrentVersion=31;
     private void CheckUpdate(bool manual) {
         if(updateBusy)return;
         updateBusy=true;
