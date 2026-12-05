@@ -115,6 +115,8 @@ public partial class Launcher : Form
     private readonly Button googleSettings;
     private readonly Button googleRefresh;
     private readonly Label googleStatus = new Label();
+    private Button nearClockAgenda;
+    private DateTime nearClockAgendaDay = DateTime.MinValue;
     private string googleUrl = "";
     private string GoogleFile { get { return Path.Combine(Path.GetDirectoryName(file), "google-feed.dat"); } }
     private List<Entry> googleEntries = new List<Entry>();
@@ -214,7 +216,9 @@ public partial class Launcher : Form
             else expandedSize = ClientSize;
             compact = !compact;
             if(layerBar!=null) layerBar.Visible=!compact;
-            navigation.Visible = content.Visible = key.Visible = !compact;
+            navigation.Visible = content.Visible = !compact;
+            key.Visible = false;
+            if (nearClockAgenda != null) nearClockAgenda.Visible = !compact;
             MinimumSize = compact ? compactMinimum : expandedMinimum;
             ClientSize = compact ? compactSize : expandedSize;
             ApplyClockSettings();
@@ -257,6 +261,7 @@ public partial class Launcher : Form
         RegisterMovableButton(pin, "pin");
         RegisterMovableButton(settings, "appearance");
         RegisterMovableButton(hide, "hide");
+        SetupNearClockAgenda();
         ContextMenuStrip = navigationMenu;
         navigation.SetBounds(23, 112, 607, 45);
         navigationMenu.Items.Add("配置を変える", null, delegate { if (!compact) SetShortcutArrangement(!arrangingShortcuts); });
@@ -452,6 +457,7 @@ public partial class Launcher : Form
         timer.Interval = 500;
         timer.Tick += delegate {
             UpdateClock();
+            if (nearClockAgendaDay != DateTime.Today) UpdateNearClockAgenda();
             RefreshWeather();
             if (section == "カレンダー" && agendaDate != DateTime.Today) RefreshList(false);
             if (googleUrl.Length != 0 && !googleLoading && DateTime.UtcNow >= nextGoogleRefresh) RefreshGoogle();
@@ -896,6 +902,7 @@ public partial class Launcher : Form
 
     private void RefreshList(bool preservePosition = true)
     {
+        UpdateNearClockAgenda();
         bool hasCalendar = section == "カレンダー";
         bool hasShortcuts = section == ShortcutSection;
         bool hasMemo = section == "メモ帳";
@@ -1642,6 +1649,7 @@ public partial class Launcher : Form
         googleLoading = true;
         nextGoogleRefresh = DateTime.UtcNow.AddMinutes(15);
         googleStatus.Text = "Googleカレンダーを取得中…";
+        UpdateNearClockAgenda();
         googleRefresh.Enabled = false;
         int generation = googleGeneration;
         string url = googleUrl;
@@ -1820,6 +1828,7 @@ public partial class Launcher : Form
             case "tab-アラーム": return "指定時刻に繰り返し音を鳴らすアラームを管理します。";
             case "tab-メモ帳": return "メモを自由に入力できます。入力内容は自動保存されます。";
             case "tab-カレンダー": return "日付と予定一覧を表示します。Google連携から予定を取り込めます。";
+            case "agenda-widget": return "今日・明日のGoogleカレンダー予定を表示します。クリックで全件を確認できます。配置モードで移動・拡大できます。";
             case "clock-mode": return "時計だけの表示と通常表示を切り替えます。";
             case "pin": return "他のウィンドウより手前に表示する設定を切り替えます。";
             case "appearance": return "背景画像、色などの外観を変更します。";
@@ -1892,5 +1901,69 @@ public partial class Launcher : Form
                 tray.ShowBalloonTip(5000, Text, "メモ保存失敗: " + ex.Message, ToolTipIcon.Warning);
             }
         };
+    }
+
+    private void SetupNearClockAgenda()
+    {
+        nearClockAgenda = MakeButton("今日・明日の予定", Math.Max(160, ClientSize.Width - 350));
+        nearClockAgenda.SetBounds(330, 59, Math.Max(160, ClientSize.Width - 350), 48);
+        nearClockAgenda.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        nearClockAgenda.TextAlign = ContentAlignment.MiddleLeft;
+        nearClockAgenda.Padding = new Padding(5, 0, 3, 0);
+        nearClockAgenda.AutoEllipsis = true;
+        nearClockAgenda.Click += delegate { if (!arrangingShortcuts) ShowNearClockAgenda(); };
+        Controls.Add(nearClockAgenda);
+        RegisterMovableButton(nearClockAgenda, "agenda-widget");
+        key.Visible = false;
+    }
+    private string[] NearClockEvents(DateTime day)
+    {
+        return googleEntries.Where(x => x.When.Date == day.Date)
+            .OrderBy(x => x.AllDay || x.Continues ? 0 : 1).ThenBy(x => x.When)
+            .Select(x => (x.AllDay ? "終日" : x.Continues ? "継続" : x.When.ToString("HH:mm")) + " " + (x.Title ?? "").Replace("\r", " ").Replace("\n", " "))
+            .ToArray();
+    }
+    private string NearClockEmptyMessage()
+    {
+        if (string.IsNullOrEmpty(googleUrl)) return "未連携";
+        if (googleLoading) return "取得中…";
+        if (googleStatus.Text.Contains("取得できません")) return "取得失敗";
+        if (!googleStatus.Text.Contains("更新")) return "未取得";
+        return "予定なし";
+    }
+    private void UpdateNearClockAgenda()
+    {
+        if (nearClockAgenda == null) return;
+        nearClockAgendaDay = DateTime.Today;
+        var today = NearClockEvents(nearClockAgendaDay);
+        var tomorrow = NearClockEvents(nearClockAgendaDay.AddDays(1));
+        string empty = NearClockEmptyMessage();
+        string t = today.Length == 0 ? empty : string.Join(" / ", today);
+        string n = tomorrow.Length == 0 ? empty : string.Join(" / ", tomorrow);
+        string status = googleStatus.Text.Contains("取得できません") && googleEntries.Count > 0 ? "（前回取得分）" : "";
+        string text = "今日 " + status + " " + t + Environment.NewLine + "明日 " + status + " " + n;
+        if (nearClockAgenda.Text != text) nearClockAgenda.Text = text;
+        helpTips.SetToolTip(nearClockAgenda, "今日 " + nearClockAgendaDay.ToString("M/d") + Environment.NewLine + (today.Length == 0 ? empty : string.Join(Environment.NewLine, today)) + Environment.NewLine + "明日 " + nearClockAgendaDay.AddDays(1).ToString("M/d") + Environment.NewLine + (tomorrow.Length == 0 ? empty : string.Join(Environment.NewLine, tomorrow)) + Environment.NewLine + "クリックで全件表示");
+    }
+    private void ShowNearClockAgenda()
+    {
+        using (var d = new Form { Text = "今日・明日の予定（Googleカレンダー）", Width = 660, Height = 430, StartPosition = FormStartPosition.CenterParent, TopMost = TopMost, Font = Font })
+        {
+            var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(10) };
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            table.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+            table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            for (int i=0;i<2;i++) {
+                DateTime day = DateTime.Today.AddDays(i);
+                var header = new Label { Text = (i==0 ? "今日 " : "明日 ") + day.ToString("M/d（ddd）", Japanese), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+                var events = NearClockEvents(day);
+                var body = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Text = events.Length == 0 ? NearClockEmptyMessage() : string.Join(Environment.NewLine + Environment.NewLine, events) };
+                table.Controls.Add(header, i, 0); table.Controls.Add(body, i, 1);
+            }
+            var footer = new Label { Text = googleStatus.Text, Dock = DockStyle.Bottom, Height = 30, TextAlign = ContentAlignment.MiddleLeft };
+            d.Controls.Add(table); d.Controls.Add(footer);
+            d.ShowDialog(this);
+        }
     }
 }
