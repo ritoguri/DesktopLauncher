@@ -95,7 +95,7 @@ public partial class Launcher {
     private void EnsureLayers() { if(preferences.Layers.Count==0)preferences.Layers.Add(new LayerSpec{Name="レイヤー1"}); if(!preferences.Layers.Any(x=>x.Name==preferences.ActiveLayer)) preferences.ActiveLayer=preferences.Layers[0].Name; }
     private string LayerOf(string id) { var a=preferences.Assignments.Find(x=>x.Id==id); return a==null||!preferences.Layers.Any(x=>x.Name==a.Layer)?preferences.Layers[0].Name:a.Layer; }
     private static readonly string[] ActionButtonIds = { "add", "edit", "done", "delete", "google", "refresh", "agenda", "arrange" };
-    private static readonly string[] HeaderButtonIds = { "clock-mode", "pin", "appearance", "hide" };
+    private static readonly string[] HeaderButtonIds = { "clock-mode", "pin", "appearance", "hide", "agenda-widget" };
     private bool IsPanelManagedId(string id) { return id != null && (id.StartsWith("tab-", StringComparison.Ordinal) || ActionButtonIds.Contains(id)); }
     private bool IsCopyBlockedId(string id) { string b = id == null ? null : BaseId(id); return b != null && (ActionButtonIds.Contains(b) || HeaderButtonIds.Contains(b)); }
     private void SanitizeLayoutData() {
