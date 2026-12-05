@@ -37,7 +37,7 @@ public partial class Launcher
             using (var stream = new FileStream(marker, FileMode.CreateNew, FileAccess.Write)) { }
             shiftAudioBusy = true;
             var worker = new BackgroundWorker();
-            worker.DoWork += delegate { PlayShiftAt30(audio); };
+            worker.DoWork += delegate { PlayShiftAt60(audio); };
             worker.RunWorkerCompleted += delegate(object sender, RunWorkerCompletedEventArgs e) {
                 shiftAudioBusy = false;
                 worker.Dispose();
@@ -56,7 +56,7 @@ public partial class Launcher
         }
     }
 
-    private static void PlayShiftAt30(string path)
+    private static void PlayShiftAt60(string path)
     {
         using (var player = new SoundPlayer(path)) {
             player.Load();
@@ -74,7 +74,7 @@ public partial class Launcher
                 Marshal.ThrowExceptionForHR(volume.GetMute(out oldMute));
                 Guid context = Guid.Empty;
                 try {
-                    Marshal.ThrowExceptionForHR(volume.SetMasterVolumeLevelScalar(0.30f, ref context));
+                    Marshal.ThrowExceptionForHR(volume.SetMasterVolumeLevelScalar(0.60f, ref context));
                     Marshal.ThrowExceptionForHR(volume.SetMute(false, ref context));
                     player.PlaySync();
                 } finally {
