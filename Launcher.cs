@@ -17,6 +17,7 @@ public class Entry
     public string Kind;
     public string Title;
     public string Target;
+    public string StyleId;
     public int? ShortcutX;
     public int? ShortcutY;
     public int ShortcutWidth;
@@ -226,6 +227,7 @@ public partial class Launcher : Form
             pin.Location = new Point(ClientSize.Width - (compact ? 204 : 241), compact ? 60 : 24);
             settings.Location = new Point(ClientSize.Width - (compact ? 105 : 142), compact ? 60 : 24);
             hide.Location = new Point(ClientSize.Width - 49, compact ? 20 : 24);
+            UpdateFooter();
             collapse.Text = compact ? "一覧を開く" : "時計だけ";
             if (!compact)
             {
@@ -246,6 +248,7 @@ public partial class Launcher : Form
             ApplyShape();
             if (!compact && content.Visible) ApplyButtonPlacements();
             if(layerBar!=null) FitLayerBar();
+            UpdateFooter();
             ApplyClockSettings();
             Invalidate(true);
         };
@@ -439,6 +442,9 @@ public partial class Launcher : Form
         menu.Items.Add("終了", null, delegate { exiting = true; Close(); });
         tray.ContextMenuStrip = menu;
         SetupExtras(menu, pin);
+        SetupDesktop(menu);
+        foreach(Control host in new Control[]{this,content,actions,navigation,shortcutButtons})
+            host.Paint+=DrawPartShadows;
         menu.Items.Add("使い方・取扱説明書", null, delegate { Reveal(); ShowLauncherHelp(); });
         navigationMenu.Items.Add("このボタンの使い方", null, delegate { var b = navigationMenu.SourceControl as Button; string id; if (b != null && movableButtons.TryGetValue(b, out id)) ShowLauncherHelp(BaseId(id)); else ShowLauncherHelp(); });
         navigationMenu.Items.Add("取扱説明書", null, delegate { ShowLauncherHelp(); });
@@ -521,6 +527,7 @@ public partial class Launcher : Form
             bool selected = button.Text == section;
             button.BackColor = selected ? Accent : Surface;
             button.ForeColor = selected ? ReadableOn(Accent) : TextColor;
+            ApplyPart(button);
         }
     }
 
@@ -547,6 +554,7 @@ public partial class Launcher : Form
         ApplyNavigationColors();
         if(layerBar!=null) RebuildLayerBar();
         ApplyShape();
+        ApplyParts();
         UpdateWallpaper();
         Invalidate(true);
     }
@@ -801,6 +809,8 @@ public partial class Launcher : Form
             return;
         }
         base.WndProc(ref message);
+        if(message.Msg==0x007E && desktop!=null && IsHandleCreated)
+            BeginInvoke(new MethodInvoker(RestoreDesktop));
         if (message.Msg == 0x0084 && message.Result == new IntPtr(1))
         {
             long position = message.LParam.ToInt64();
@@ -918,7 +928,7 @@ public partial class Launcher : Form
         if (!compact)
         {
             MinimumSize = hasCalendar
-                ? new Size(expandedMinimum.Width, content.Top + monthCalendar.Height + 120)
+                ? new Size(expandedMinimum.Width, content.Top + monthCalendar.Height + 120 + footerSpace)
                 : expandedMinimum;
             LayoutPane(paneSize);
         }
@@ -1137,6 +1147,7 @@ public partial class Launcher : Form
             button.Click += delegate { if (!arrangingShortcuts) OpenShortcut(item); };
             EnablePlacement(button);
             shortcutButtons.Controls.Add(button);
+            ApplyPart(button);
         }
         if (shortcutButtons.Controls.Count == 0)
             shortcutButtons.Controls.Add(new Label { Text = "「＋ 追加」でアプリやサイトを登録できます。", AutoSize = true });
@@ -1491,6 +1502,7 @@ public partial class Launcher : Form
                     return;
                 }
                 var item = new Entry { Kind = ShortcutSection, Title = name, Target = value,
+                    StyleId = existing == null ? null : existing.StyleId,
                     ShortcutX = existing == null ? null : existing.ShortcutX,
                     ShortcutY = existing == null ? null : existing.ShortcutY,
                     ShortcutWidth = existing == null ? 0 : existing.ShortcutWidth,
