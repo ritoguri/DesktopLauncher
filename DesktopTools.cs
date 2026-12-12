@@ -19,6 +19,7 @@ public class PartStyle {
     public FontStyle Style;
     public int? Fill, Ink;
     public int Radius, Shadow;
+    public int? LineWidth, LineColor;
 }
 
 public partial class Launcher {
@@ -190,7 +191,7 @@ public partial class Launcher {
         if(c==list) return "list";
         if(c==memoInput) return "memo";
         if(c==weatherPanel) return "weather";
-        if(c==clock || c==date) return PartId((Label)c);
+        if(c==clock || c==date) return c==clock?"clock-widget":"date-widget";
         var b=c as Button;
         string id;
         if(b!=null && movableButtons.TryGetValue(b,out id)) return "button:"+id;
@@ -244,6 +245,62 @@ public partial class Launcher {
         } else c.Region=null;
         PartMoved(sender,e);
     }
+    // Only the ring owns pixels. Mouse input passes through to the widget.
+    private sealed class PartOutline : Control {
+        public PartOutline() {
+            TabStop=false;
+            SetStyle(ControlStyles.Selectable,false);
+            SetStyle(ControlStyles.Opaque,true);
+        }
+        protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(BackColor); }
+        protected override void WndProc(ref Message m) {
+            if(m.Msg==0x84) { m.Result=new IntPtr(-1); return; }
+            base.WndProc(ref m);
+        }
+    }
+
+    internal static Region OutlineRegion(Rectangle bounds,int radius,int width) {
+        using(var outer=PartPath(bounds,radius)) {
+            var ring=new Region(outer);
+            bounds.Inflate(-width,-width);
+            if(bounds.Width>0 && bounds.Height>0)
+                using(var inner=PartPath(bounds,Math.Max(0,radius-width))) ring.Exclude(inner);
+            return ring;
+        }
+    }
+
+    void RefreshOutline(object sender,EventArgs args) {
+        var c=(Control)sender;
+        if(c.IsDisposed || c.Disposing) return;
+        var p=StyleFor(c);
+        var ring=c.Controls.OfType<PartOutline>().FirstOrDefault();
+        int width=p==null?0:Math.Min(12,p.LineWidth.GetValueOrDefault());
+        if(width<=0 || c.ClientSize.Width<1 || c.ClientSize.Height<1) {
+            if(ring!=null) ring.Dispose();
+            return;
+        }
+        if(ring==null) {
+            ring=new PartOutline();
+            c.Controls.Add(ring);
+        }
+        ring.BackColor=Color.FromArgb(p.LineColor??Accent.ToArgb());
+        ring.Bounds=c.ClientRectangle;
+        ring.Region=OutlineRegion(ring.ClientRectangle,p.Radius,width);
+        ring.BringToFront();
+        ring.Invalidate();
+    }
+
+    void ApplyOutline(Control c,PartStyle p) {
+        c.ClientSizeChanged-=RefreshOutline;
+        bool custom=p.LineWidth.HasValue;
+        var b=c as Button;
+        if(b!=null) b.FlatAppearance.BorderSize=custom?0:1;
+        if(c==list) list.BorderStyle=custom?BorderStyle.None:BorderStyle.Fixed3D;
+        if(c==memoInput) memoInput.BorderStyle=custom?BorderStyle.None:BorderStyle.FixedSingle;
+        if(p.LineWidth.GetValueOrDefault()>0) c.ClientSizeChanged+=RefreshOutline;
+        RefreshOutline(c,EventArgs.Empty);
+    }
+
     void ApplyPart(Control c,bool reset=false) {
         if(desktop==null || c==null || c.IsDisposed) return;
         var p=StyleFor(c);
@@ -266,6 +323,7 @@ public partial class Launcher {
             c.SizeChanged+=PartResized;
             c.LocationChanged+=PartMoved;
         }
+        ApplyOutline(c,p);
         PartResized(c,EventArgs.Empty);
     }
     void ApplyParts() {
@@ -284,7 +342,7 @@ public partial class Launcher {
         bool isClock=c==clock || c==date;
         var old=StyleFor(c)??new PartStyle();
         var p=new PartStyle { Id=id,Fill=old.Fill,Ink=old.Ink,Family=old.Family,Points=old.Points,Style=old.Style };
-        using(var d=new Form { Text="このパーツの外観",ClientSize=new Size(356,290),StartPosition=FormStartPosition.CenterParent,
+        using(var d=new Form { Text="このパーツの外観",ClientSize=new Size(356,380),StartPosition=FormStartPosition.CenterParent,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,TopMost=TopMost }) {
             var font=new Button { Text=isClock?"文字・色・レイヤー設定を開く":"フォントを選ぶ",Bounds=new Rectangle(18,16,320,36) };
             var fill=new Button { Text="背景色",Bounds=new Rectangle(18,62,154,34) };
@@ -309,14 +367,31 @@ public partial class Launcher {
             }
             var radius=new NumericUpDown { Bounds=new Rectangle(200,112,138,28),Maximum=60,Value=old.Radius };
             var shadow=new NumericUpDown { Bounds=new Rectangle(200,150,138,28),Maximum=10,Value=old.Shadow };
-            var reset=new Button { Text="外観をリセット",Bounds=new Rectangle(18,234,120,36) };
-            var save=new Button { Text="保存",Bounds=new Rectangle(148,234,82,36) };
-            var cancel=new Button { Text="キャンセル",Bounds=new Rectangle(238,234,100,36),DialogResult=DialogResult.Cancel };
+            var line=new Button { Text="境界線の色",Bounds=new Rectangle(18,192,154,34) };
+            line.BackColor=Color.FromArgb(old.LineColor??Accent.ToArgb());
+            line.ForeColor=ReadableOn(line.BackColor);
+            var thickness=new NumericUpDown { Bounds=new Rectangle(200,238,138,28),Maximum=12,
+                Value=Math.Max(0,Math.Min(12,old.LineWidth??(c is Button || c==memoInput || c==list?1:0))) };
+            var standard=new CheckBox { Text="標準の境界線",Bounds=new Rectangle(192,192,154,34),Checked=!old.LineWidth.HasValue };
+            thickness.ValueChanged+=delegate { standard.Checked=false; };
+            line.Click+=delegate {
+                using(var picker=new ColorDialog { Color=line.BackColor,FullOpen=true })
+                    if(picker.ShowDialog(d)==DialogResult.OK) {
+                        line.BackColor=picker.Color;
+                        line.ForeColor=ReadableOn(picker.Color);
+                        standard.Checked=false;
+                        if(thickness.Value==0) thickness.Value=1;
+                    }
+            };
+            var reset=new Button { Text="外観をリセット",Bounds=new Rectangle(18,324,120,36) };
+            var save=new Button { Text="保存",Bounds=new Rectangle(148,324,82,36) };
+            var cancel=new Button { Text="キャンセル",Bounds=new Rectangle(238,324,100,36),DialogResult=DialogResult.Cancel };
             d.CancelButton=cancel;
-            d.Controls.AddRange(new Control[]{font,fill,ink,radius,shadow,reset,save,cancel,
+            d.Controls.AddRange(new Control[]{font,fill,ink,radius,shadow,line,standard,thickness,
+                new Label { Text="太さ（px・0 でオフ）",Bounds=new Rectangle(18,240,178,30) },reset,save,cancel,
                 new Label { Text="角丸（px）",Bounds=new Rectangle(18,114,170,28) },
                 new Label { Text="影（0 でオフ）",Bounds=new Rectangle(18,152,170,28) },
-                new Label { Text=isClock?"文字設定は別画面で保存されます。":"選択中のタブは強調色で表示します。",Bounds=new Rectangle(18,192,320,36) }});
+                new Label { Text=isClock?"文字設定は別画面で保存されます。":"選択中のタブは強調色で表示します。",Bounds=new Rectangle(18,282,320,36) }});
             EventHandler commit=delegate(object sender,EventArgs e) {
                 var entry=c.Tag as Entry;
                 if(entry!=null && String.IsNullOrEmpty(entry.StyleId)) {
@@ -324,6 +399,8 @@ public partial class Launcher {
                     if(!Save()) { entry.StyleId=null;return; }
                     p.Id=PartKey(c);
                 }
+                p.LineWidth=standard.Checked?(int?)null:(int)thickness.Value;
+                p.LineColor=standard.Checked?(int?)null:line.BackColor.ToArgb();
                 p.Radius=(int)radius.Value;p.Shadow=(int)shadow.Value;
                 var prior=desktop.Styles;
                 desktop.Styles=prior.Where(x=>x.Id!=p.Id).ToList();

@@ -93,7 +93,7 @@ public partial class Launcher {
             p.Controls.AddRange(new Control[]{new Label{Text="レイアウト名を入力または選択",AutoSize=true},names,save,load}); d.ShowDialog(this);
         }
     }
-    private void EnsureLayers() { if(preferences.Layers.Count==0)preferences.Layers.Add(new LayerSpec{Name="レイヤー1"}); if(!preferences.Layers.Any(x=>x.Name==preferences.ActiveLayer)) preferences.ActiveLayer=preferences.Layers[0].Name; }
+    private void EnsureLayers() { preferences.Assignments.RemoveAll(a=>a.Id=="date-widget"); if(preferences.Layers.Count==0)preferences.Layers.Add(new LayerSpec{Name="レイヤー1"}); if(!preferences.Layers.Any(x=>x.Name==preferences.ActiveLayer)) preferences.ActiveLayer=preferences.Layers[0].Name; }
     private string LayerOf(string id) { var a=preferences.Assignments.Find(x=>x.Id==id); return a==null||!preferences.Layers.Any(x=>x.Name==a.Layer)?preferences.Layers[0].Name:a.Layer; }
     private static readonly string[] ActionButtonIds = { "add", "edit", "done", "delete", "google", "refresh", "agenda", "arrange" };
     private static readonly string[] HeaderButtonIds = { "clock-mode", "pin", "appearance", "hide", "agenda-widget" };
@@ -120,7 +120,7 @@ public partial class Launcher {
         using(var d=new Form{Text="レイヤー管理",Width=500,Height=390,StartPosition=FormStartPosition.CenterParent,TopMost=TopMost}) {
             var p=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,Padding=new Padding(12),WrapContents=false};d.Controls.Add(p);
             var layers=new ListBox{Width=440,Height=100}; var parts=new ComboBox{Width=440,DropDownStyle=ComboBoxStyle.DropDownList};
-            var ids=movableButtons.ToList(); foreach(var x in ids)parts.Items.Add(x.Key.Text+" ("+x.Value+")"); if(parts.Items.Count>0)parts.SelectedIndex=0;
+            var ids=movableButtons.ToList(); foreach(var x in ids)parts.Items.Add(x.Key.Text+" ("+x.Value+")"); parts.Items.Add("時計・日付"); parts.SelectedIndex=0;
             Action refresh=delegate { int i=layers.SelectedIndex; layers.Items.Clear(); foreach(var l in preferences.Layers)layers.Items.Add(l.Name+(l.Hidden?" [非表示]":"")); layers.SelectedIndex=Math.Max(0,Math.Min(i,layers.Items.Count-1)); };
             var row=new FlowLayoutPanel{AutoSize=true};
             Action<string,Action> add=delegate(string label,Action action){var b=new Button{Text=label,AutoSize=true};b.Click+=delegate{action();refresh();};row.Controls.Add(b);};
@@ -130,7 +130,7 @@ public partial class Launcher {
             add("削除",delegate{DeleteLayer(preferences.Layers[layers.SelectedIndex]);});
             add("初期化",delegate{ResetLayer(preferences.Layers[layers.SelectedIndex]);});
             add("表示切替",delegate{var l=preferences.Layers[layers.SelectedIndex];l.Hidden=!l.Hidden;});
-            var assign=new Button{Text="選択したパーツをこのレイヤーへ",AutoSize=true}; assign.Click+=delegate{if(parts.SelectedIndex<0)return;string id=ids[parts.SelectedIndex].Value;preferences.Assignments.RemoveAll(x=>x.Id==id);preferences.Assignments.Add(new LayerAssignment{Id=id,Layer=preferences.Layers[layers.SelectedIndex].Name});};
+            var assign=new Button{Text="選択したパーツをこのレイヤーへ",AutoSize=true}; assign.Click+=delegate{if(parts.SelectedIndex<0)return;string id=parts.SelectedIndex==ids.Count?ClockLayerId:ids[parts.SelectedIndex].Value;preferences.Assignments.RemoveAll(x=>x.Id==id);preferences.Assignments.Add(new LayerAssignment{Id=id,Layer=preferences.Layers[layers.SelectedIndex].Name});};
             var close=new Button{Text="保存して閉じる",AutoSize=true};close.Click+=delegate{d.Close();};
             p.Controls.AddRange(new Control[]{new Label{Text="下の行ほど前面（ボタン対象）",AutoSize=true},layers,row,parts,assign,close});refresh();d.ShowDialog(this);SavePreferences(); foreach(var b in movableButtons.Keys)b.Visible=true;RefreshList();ApplyLayers();RebuildLayerBar();
         }

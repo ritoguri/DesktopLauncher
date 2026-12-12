@@ -45,15 +45,15 @@ public partial class Launcher {
         if(preferences.Layers.Count<=1){MessageBox.Show("最後のレイヤーは削除できません。");return;}
         var dest=preferences.Layers.First(x=>x!=layer);
         if(MessageBox.Show(layer.Name+"を削除し、パーツを"+dest.Name+"へ移しますか？","確認",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-        foreach(string id in movableButtons.Values.Concat(new[]{"clock-widget","date-widget"}).ToArray()) if(LayerOf(id)==layer.Name){preferences.Assignments.RemoveAll(x=>x.Id==id);preferences.Assignments.Add(new LayerAssignment{Id=id,Layer=dest.Name});}
+        foreach(string id in movableButtons.Values.Concat(new[]{ClockLayerId}).ToArray()) if(LayerOf(id)==layer.Name){preferences.Assignments.RemoveAll(x=>x.Id==id);preferences.Assignments.Add(new LayerAssignment{Id=id,Layer=dest.Name});}
         preferences.Layers.Remove(layer);EnsureLayers();SavePreferences();RefreshLayerVisibility();
     }
     private void ResetLayer(LayerSpec layer) {
         if(MessageBox.Show(layer.Name+"の配置・サイズ・時計の外観を初期化しますか？","確認",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
         foreach(var pair in movableButtons.Where(x=>LayerOf(x.Value)==layer.Name)) { Action restore; if(restoreButtons.TryGetValue(pair.Key,out restore))restore(); buttonPlacements.RemoveAll(x=>x.Id==pair.Value); }
         layer.BackgroundOverride=null; ApplyLayerBackground();
-        if(LayerOf("clock-widget")==layer.Name)preferences.Clock=new ClockPart();
-        if(LayerOf("date-widget")==layer.Name)preferences.Date=new ClockPart();
+        if(LayerOf(ClockLayerId)==layer.Name)preferences.Clock=new ClockPart();
+        if(LayerOf(ClockLayerId)==layer.Name)preferences.Date=new ClockPart();
         WriteXml(ButtonPlacementFile,buttonPlacements);SavePreferences();ApplyButtonPlacements();RefreshLayerVisibility();
     }
     private void FitLayerBar() {
