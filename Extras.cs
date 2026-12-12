@@ -47,7 +47,8 @@ public partial class Launcher {
         EnsureLayers();
         SanitizeLayoutData();
         SetupLayerBar(); SetupV19(menu);
-        Shown += delegate { CheckUpdate(false); };
+        SetupUpdateHistory(menu);
+        Shown += delegate { BeginInvoke(new MethodInvoker(ShowNewChanges)); CheckUpdate(false); };
         ApplyTypography();
         TopMost = preferences.Pinned; pin.Text = TopMost ? "固定解除" : "前面固定";
         foreach (ContextMenuStrip m in new[] { menu, navigationMenu }) {
