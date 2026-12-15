@@ -127,6 +127,15 @@ public partial class Launcher {
         WriteXml(DesktopPath,desktop);
     }
 
+    string processorUsage="CPU  —      メモリ  —";
+    string storageUsage="";
+    void RenderUsage() {
+        string value=processorUsage+(compact?"":storageUsage);
+        if(usage.Text==value) return;
+        usage.Text=value;
+        helpTips.SetToolTip(usage,value);
+    }
+
     void UpdateFooter() {
         if(desktop==null || IsDisposed || Disposing) return;
         int gap=desktop.ShowUsage ? Math.Max(32,usage.Font.Height+12) : 0;
@@ -134,9 +143,17 @@ public partial class Launcher {
             content.Height=Math.Max(0,ClientSize.Height-content.Top-20-gap);
             footerSpace=gap;
         }
-        usage.Visible=desktop.ShowUsage && !compact;
-        if(!compact && desktop.ShowUsage) {
-            usage.Bounds=new Rectangle(26,ClientSize.Height-gap-10,Math.Max(1,ClientSize.Width-52),gap-2);
+        // Keep the original clock area intact and reserve a separate row below it.
+        int height=compactMinimum.Height+gap;
+        compactSize.Height=height;
+        if(compact && MinimumSize.Height!=height) {
+            MinimumSize=new Size(compactMinimum.Width,height);
+            ClientSize=new Size(ClientSize.Width,height);
+        }
+        usage.Visible=desktop.ShowUsage;
+        if(desktop.ShowUsage) {
+            RenderUsage();
+            usage.Bounds=new Rectangle(26,ClientSize.Height-gap-(compact?6:10),Math.Max(1,ClientSize.Width-52),gap-2);
             usage.BringToFront();
         }
         bool run=Visible && usage.Visible && WindowState!=FormWindowState.Minimized;
@@ -174,14 +191,16 @@ public partial class Launcher {
                         disks.Add(drive.Name.TrimEnd('\\')+" "+(drive.AvailableFreeSpace/1073741824.0).ToString("0.0")+" GB");
                 } catch(IOException) {} catch(UnauthorizedAccessException) {} catch(System.Security.SecurityException) {}
             }
-            e.Result="CPU  "+cpu+"      メモリ  "+ram+"      空き容量  "+(disks.Count==0?"—":String.Join("   /   ",disks));
+            e.Result=new string[]{"CPU  "+cpu+"      メモリ  "+ram,"      空き容量  "+(disks.Count==0?"—":String.Join("   /   ",disks))};
         };
         worker.RunWorkerCompleted+=delegate(object sender,System.ComponentModel.RunWorkerCompletedEventArgs e) {
             sampling=false;
             worker.Dispose();
             if(IsDisposed || Disposing) return;
-            usage.Text=e.Error==null?(string)e.Result:"PC使用状況を取得できません";
-            helpTips.SetToolTip(usage,usage.Text);
+            var values=e.Error==null?(string[])e.Result:null;
+            processorUsage=values==null?"PC使用状況を取得できません":values[0];
+            storageUsage=values==null?"":values[1];
+            RenderUsage();
         };
         worker.RunWorkerAsync();
     }

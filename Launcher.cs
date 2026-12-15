@@ -220,7 +220,7 @@ public partial class Launcher : Form
             navigation.Visible = content.Visible = !compact;
             key.Visible = false;
             if (nearClockAgenda != null) nearClockAgenda.Visible = !compact;
-            MinimumSize = compact ? compactMinimum : expandedMinimum;
+            MinimumSize = compact ? new Size(compactMinimum.Width,compactSize.Height) : expandedMinimum;
             ClientSize = compact ? compactSize : expandedSize;
             ApplyClockSettings();
             collapse.Location = new Point(ClientSize.Width - (compact ? 204 : 340), compact ? 20 : 24);
