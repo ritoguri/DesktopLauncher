@@ -11,7 +11,7 @@ public partial class Launcher {
     private int lastNotifiedUpdate;
     private DateTime nextUpdateCheckUtc = DateTime.UtcNow.AddHours(1);
     private sealed class ReleaseNotice { public int Version; public string Url; public string Notes; }
-    private const int CurrentVersion=37;
+    private const int CurrentVersion=38;
     private Form historyWindow;
     private string SeenVersionPath {
         get { return Path.Combine(Path.GetDirectoryName(file),"last-seen-version.txt"); }

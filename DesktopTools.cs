@@ -33,6 +33,7 @@ public partial class Launcher {
     void SetupDesktop(ContextMenuStrip trayMenu) {
         desktop=ReadLayout(DesktopPath,new DesktopOptions());
         Controls.Add(usage);
+        SetupPomodoro(trayMenu);
         usage.ContextMenuStrip=navigationMenu;
         usage.MouseDown+=DragWindow;
         foreach(var menu in new[]{navigationMenu,trayMenu}) {
@@ -138,7 +139,7 @@ public partial class Launcher {
 
     void UpdateFooter() {
         if(desktop==null || IsDisposed || Disposing) return;
-        int gap=desktop.ShowUsage ? Math.Max(32,usage.Font.Height+12) : 0;
+        int gap=PomoHeight+(desktop.ShowUsage ? Math.Max(32,usage.Font.Height+12) : 0);
         if(!compact && (gap!=footerSpace || content.Bottom!=ClientSize.Height-20-gap)) {
             content.Height=Math.Max(0,ClientSize.Height-content.Top-20-gap);
             footerSpace=gap;
@@ -150,10 +151,11 @@ public partial class Launcher {
             MinimumSize=new Size(compactMinimum.Width,height);
             ClientSize=new Size(ClientSize.Width,height);
         }
+        LayoutPomo();
         usage.Visible=desktop.ShowUsage;
         if(desktop.ShowUsage) {
             RenderUsage();
-            usage.Bounds=new Rectangle(26,ClientSize.Height-gap-(compact?6:10),Math.Max(1,ClientSize.Width-52),gap-2);
+            usage.Bounds=new Rectangle(26,ClientSize.Height-gap-(compact?6:10),Math.Max(1,ClientSize.Width-52),gap-PomoHeight-2);
             usage.BringToFront();
         }
         bool run=Visible && usage.Visible && WindowState!=FormWindowState.Minimized;
