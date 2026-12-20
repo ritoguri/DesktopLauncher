@@ -12,6 +12,10 @@ using System.Windows.Forms;
 using System.Xml.Serialization;
 using Timer = System.Windows.Forms.Timer;
 
+[assembly: System.Reflection.AssemblyTitle("Consolidate")]
+[assembly: System.Reflection.AssemblyProduct("Consolidate")]
+[assembly: System.Reflection.AssemblyCompany("RITONA")]
+
 public class Entry
 {
     public string Kind;
@@ -150,12 +154,22 @@ public partial class Launcher : Form
     [STAThread]
     public static void Main()
     {
+        // Updaters through v38 rebuild and start the legacy filename.
+        string legacy="DesktopLauncher-v"+CurrentVersion+".exe";
+        string branded=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Consolidate-v"+CurrentVersion+".exe");
+        if(String.Equals(Path.GetFileName(Application.ExecutablePath),legacy,StringComparison.OrdinalIgnoreCase)
+           && File.Exists(branded)) {
+            try {
+                System.Diagnostics.Process.Start(branded);
+                return;
+            } catch(System.ComponentModel.Win32Exception) { }
+        }
         bool firstInstance;
         using (var mutex = new Mutex(true, "Local\\RinaDesktopLauncher", out firstInstance))
         {
             if (!firstInstance)
             {
-                MessageBox.Show("すでに起動しています。通知領域の時計アイコン、または Ctrl + Alt + Space で開けます。");
+                MessageBox.Show("すでに起動しています。通知領域のConsolidateのアイコン、または Ctrl + Alt + Space で開けます。");
                 return;
             }
             Application.EnableVisualStyles();
@@ -166,8 +180,13 @@ public partial class Launcher : Form
 
     private Launcher()
     {
-        Text = "デスクトップランチャー";
-        Icon = SystemIcons.Information;
+        Text = "Consolidate";
+        string iconPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"App.ico");
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        if(File.Exists(iconPath)) {
+            try { Icon = new System.Drawing.Icon(iconPath,32,32); }
+            catch(ArgumentException) {} catch(IOException) {}
+        }
         Font = new Font("Yu Gothic UI", 10);
         LoadAppearance();
         UpdateWallpaper();
@@ -1858,7 +1877,7 @@ public partial class Launcher : Form
     }
     private void ShowLauncherHelp(string selectedId = null)
     {
-        using (var dialog = new Form { Text = "ランチャー 使い方・取扱説明書 (v" + CurrentVersion + ")", Width = 760, Height = 540, StartPosition = FormStartPosition.CenterScreen, TopMost = TopMost, Font = Font })
+        using (var dialog = new Form { Icon = this.Icon, Text = "Consolidate by RITONA 使い方・取扱説明書 (v" + CurrentVersion + ")", Width = 760, Height = 540, StartPosition = FormStartPosition.CenterScreen, TopMost = TopMost, Font = Font })
         {
             var topics = new ListBox { Dock = DockStyle.Left, Width = 205, IntegralHeight = false };
             var detail = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, DetectUrls = false, BackColor = SystemColors.Window };

@@ -1,10 +1,10 @@
-﻿デスクトップランチャー / Windows 11
+﻿Consolidate by RITONA / Windows 11
 
 1. ZIP を右クリックし「すべて展開」を選択します。
    展開した DesktopLauncher フォルダーはデスクトップなどに置けます。
 2. フォルダー内の Start.cmd をダブルクリックします。
    初回は Windows の .NET Framework 4.x でアプリを生成します。
-   次回以降は DesktopLauncher-v28.exe からも起動できます。
+   次回以降は Consolidate-v39.exe からも起動できます。
 
 ・Ctrl + Alt + Space でウィンドウを表示／非表示に切り替えます。
   キーが他のアプリに割り当て済みの場合は通知領域から開けます。
