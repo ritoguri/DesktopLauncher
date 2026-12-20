@@ -12,8 +12,8 @@ using System.Windows.Forms;
 using System.Xml.Serialization;
 using Timer = System.Windows.Forms.Timer;
 
-[assembly: System.Reflection.AssemblyTitle("Consolidate")]
-[assembly: System.Reflection.AssemblyProduct("Consolidate")]
+[assembly: System.Reflection.AssemblyTitle("WidgeTribe")]
+[assembly: System.Reflection.AssemblyProduct("WidgeTribe")]
 [assembly: System.Reflection.AssemblyCompany("RITONA")]
 
 public class Entry
@@ -151,27 +151,60 @@ public partial class Launcher : Form
     [DllImport("user32.dll")]
     private static extern bool UnregisterHotKey(IntPtr window, int id);
 
+    [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
+    private static extern void SHChangeNotify(uint evt, uint flags, string path, IntPtr unused);
+
+    // Keep the implicit Windows taskbar identity stable by pinning the same exe path.
+    private static void UpgradeTaskbarLinks(string exe)
+    {
+        try {
+            string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+            if(!Directory.Exists(dir)) return;
+            Type type=Type.GetTypeFromProgID("WScript.Shell");
+            if(type==null) return;
+            object shell=Activator.CreateInstance(type);
+            foreach(string fileName in Directory.GetFiles(dir,"*.lnk")) {
+                try {
+                    object link=type.InvokeMember("CreateShortcut",System.Reflection.BindingFlags.InvokeMethod,null,shell,new object[]{fileName});
+                    Type lt=link.GetType();
+                    var get=System.Reflection.BindingFlags.GetProperty;
+                    var set=System.Reflection.BindingFlags.SetProperty;
+                    string target=(string)lt.InvokeMember("TargetPath",get,null,link,null);
+                    if(String.IsNullOrEmpty(target) || !String.Equals(Path.GetDirectoryName(target),Path.GetDirectoryName(exe),StringComparison.OrdinalIgnoreCase)) continue;
+                    if(!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(target),@"^(?:(?:DesktopLauncher|Consolidate)(?:-v[0-9]+)?\.exe|Start\.cmd)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+                    if(!String.IsNullOrEmpty((string)lt.InvokeMember("Arguments",get,null,link,null))) continue;
+                    lt.InvokeMember("TargetPath",set,null,link,new object[]{exe});
+                    lt.InvokeMember("IconLocation",set,null,link,new object[]{exe+",0"});
+                    lt.InvokeMember("Description",set,null,link,new object[]{"WidgeTribe"});
+                    lt.InvokeMember("Save",System.Reflection.BindingFlags.InvokeMethod,null,link,null);
+                    SHChangeNotify(0x2000,5,fileName,IntPtr.Zero);
+                } catch(Exception e) { System.Diagnostics.Debug.WriteLine(e.Message); }
+            }
+        } catch(Exception e) { System.Diagnostics.Debug.WriteLine(e.Message); }
+    }
+
     [STAThread]
     public static void Main()
     {
-        // Updaters through v38 rebuild and start the legacy filename.
-        string legacy="DesktopLauncher-v"+CurrentVersion+".exe";
-        string branded=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Consolidate-v"+CurrentVersion+".exe");
-        if(String.Equals(Path.GetFileName(Application.ExecutablePath),legacy,StringComparison.OrdinalIgnoreCase)
-           && File.Exists(branded)) {
-            try {
-                System.Diagnostics.Process.Start(branded);
-                return;
-            } catch(System.ComponentModel.Win32Exception) { }
+        string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"WidgeTribe.exe");
+        // Older updaters compile and start a versioned executable.
+        if(!String.Equals(Application.ExecutablePath,exe,StringComparison.OrdinalIgnoreCase) &&
+           System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(Application.ExecutablePath),
+               @"^(DesktopLauncher|Consolidate)-v"+CurrentVersion+@"\.exe$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+           && File.Exists(exe)) {
+            try { System.Diagnostics.Process.Start(exe); return; }
+            catch(System.ComponentModel.Win32Exception) { }
         }
         bool firstInstance;
         using (var mutex = new Mutex(true, "Local\\RinaDesktopLauncher", out firstInstance))
         {
             if (!firstInstance)
             {
-                MessageBox.Show("すでに起動しています。通知領域のConsolidateのアイコン、または Ctrl + Alt + Space で開けます。");
+                MessageBox.Show("すでに起動しています。通知領域のWidgeTribeのアイコン、または Ctrl + Alt + Space で開けます。");
                 return;
             }
+            if(File.Exists(exe)) UpgradeTaskbarLinks(exe);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Launcher());
@@ -180,7 +213,7 @@ public partial class Launcher : Form
 
     private Launcher()
     {
-        Text = "Consolidate";
+        Text = "WidgeTribe";
         string iconPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"App.ico");
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         if(File.Exists(iconPath)) {
@@ -1877,7 +1910,7 @@ public partial class Launcher : Form
     }
     private void ShowLauncherHelp(string selectedId = null)
     {
-        using (var dialog = new Form { Icon = this.Icon, Text = "Consolidate by RITONA 使い方・取扱説明書 (v" + CurrentVersion + ")", Width = 760, Height = 540, StartPosition = FormStartPosition.CenterScreen, TopMost = TopMost, Font = Font })
+        using (var dialog = new Form { Icon = this.Icon, Text = "WidgeTribe by RITONA 使い方・取扱説明書 (v" + CurrentVersion + ")", Width = 760, Height = 540, StartPosition = FormStartPosition.CenterScreen, TopMost = TopMost, Font = Font })
         {
             var topics = new ListBox { Dock = DockStyle.Left, Width = 205, IntegralHeight = false };
             var detail = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, DetectUrls = false, BackColor = SystemColors.Window };

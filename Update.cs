@@ -11,7 +11,7 @@ public partial class Launcher {
     private int lastNotifiedUpdate;
     private DateTime nextUpdateCheckUtc = DateTime.UtcNow.AddHours(1);
     private sealed class ReleaseNotice { public int Version; public string Url; public string Notes; }
-    private const int CurrentVersion=39;
+    private const int CurrentVersion=40;
     private Form historyWindow;
     private string SeenVersionPath {
         get { return Path.Combine(Path.GetDirectoryName(file),"last-seen-version.txt"); }
@@ -45,7 +45,7 @@ public partial class Launcher {
             if(!automatic) Process.Start("https://github.com/ritoguri/DesktopLauncher/releases");
             return;
         }
-        var d=new Form { Icon=this.Icon, Text="Consolidate の更新履歴",Width=560,Height=440,
+        var d=new Form { Icon=this.Icon, Text="WidgeTribe の更新履歴",Width=560,Height=440,
             MinimumSize=new System.Drawing.Size(350,250),StartPosition=FormStartPosition.Manual,TopMost=TopMost };
         d.Bounds=FitDesktop(Screen.FromControl(this).WorkingArea,d.Size,null);
         var header=new Label { Dock=DockStyle.Top,Height=54,TextAlign=System.Drawing.ContentAlignment.MiddleLeft,
@@ -112,7 +112,7 @@ public partial class Launcher {
             if(!manual && lastNotifiedUpdate==release.Version)return;
             lastNotifiedUpdate=release.Version;
             string url=release.Url;
-            tray.ShowBalloonTip(8000,"Consolidate 更新のお知らせ","v"+CurrentVersion+" → v"+release.Version+" が利用できます。"+Environment.NewLine+NoticeSummary(release.Notes),ToolTipIcon.Info);
+            tray.ShowBalloonTip(8000,"WidgeTribe 更新のお知らせ","v"+CurrentVersion+" → v"+release.Version+" が利用できます。"+Environment.NewLine+NoticeSummary(release.Notes),ToolTipIcon.Info);
             if(!preferences.AutoUpdate && !ShowReleaseNotice(release))return;
             try {
                 string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Update.ps1");
@@ -124,7 +124,7 @@ public partial class Launcher {
     }
 
     private bool ShowReleaseNotice(ReleaseNotice release) {
-        using(var d=new Form { Icon=this.Icon, Text="Consolidate 更新のお知らせ", Width=590, Height=460, StartPosition=FormStartPosition.CenterScreen, TopMost=TopMost, Font=Font }) {
+        using(var d=new Form { Icon=this.Icon, Text="WidgeTribe 更新のお知らせ", Width=590, Height=460, StartPosition=FormStartPosition.CenterScreen, TopMost=TopMost, Font=Font }) {
             var header=new Label { Dock=DockStyle.Top, Height=55, Text="  現在 v"+CurrentVersion+"   →   新バージョン v"+release.Version, TextAlign=System.Drawing.ContentAlignment.MiddleLeft };
             var notes=new TextBox { Dock=DockStyle.Fill, Multiline=true, ReadOnly=true, ScrollBars=ScrollBars.Vertical, Text=string.IsNullOrWhiteSpace(release.Notes)?"更新内容はリリースページで確認できます。":release.Notes.Replace("\r\n","\n").Replace("\n",Environment.NewLine) };
             var bar=new FlowLayoutPanel { Dock=DockStyle.Bottom, Height=45, FlowDirection=FlowDirection.RightToLeft };
