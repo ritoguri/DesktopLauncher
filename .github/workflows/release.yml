@@ -24,11 +24,11 @@ jobs:
           $dir = Join-Path $PWD 'dist/DesktopLauncher'
           New-Item -ItemType Directory -Force $dir | Out-Null
           $sources = @(Get-ChildItem -File -Filter *.cs)
-          foreach ($name in @('Launcher.cs','GoogleCalendar.cs','Extras.cs','LayerBar.cs','ClockEditing.cs','Update.cs','V19.cs','ShiftAlerts.cs','shift-card.wav','shift-end.wav','Start.cmd','Update.ps1')) {
+          foreach ($name in @('Launcher.cs','GoogleCalendar.cs','Extras.cs','LayerBar.cs','ClockEditing.cs','Update.cs','V19.cs','ShiftAlerts.cs','Start.cmd','Update.ps1')) {
             if (!(Test-Path $name)) { throw "Missing $name" }
           }
           $sources | Copy-Item -Destination $dir
-          Copy-Item App.ico,CHANGELOG.txt,Start.cmd,Update.ps1,README.txt,shift-card.wav,shift-end.wav -Destination $dir
+          Copy-Item App.ico,CHANGELOG.txt,Start.cmd,Update.ps1,README.txt -Destination $dir
           $csc = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
           & $csc /nologo /codepage:65001 /target:winexe "/win32icon:App.ico" "/out:$dir/WidgeTribe.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll /r:System.Web.Extensions.dll $sources.FullName
           if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
@@ -36,6 +36,12 @@ jobs:
           $icon = [System.Drawing.Icon]::ExtractAssociatedIcon("$dir/WidgeTribe.exe")
           if (!$icon) { throw 'Missing embedded icon' }
           $icon.Dispose()
+          if (Get-ChildItem $dir -Filter *.wav) { throw 'Private audio included' }
+          & $csc /nologo /codepage:65001 "/r:$dir/WidgeTribe.exe" "/out:$dir/VoiceTests.exe" tests/VoiceTests.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
+          & "$dir/VoiceTests.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Voice tests failed' }
+          Remove-Item "$dir/VoiceTests.exe"
           Compress-Archive -Path $dir -DestinationPath "dist/DesktopLauncher-v$v.zip"
           "VERSION_NUMBER=$v" >> $env:GITHUB_ENV
       - name: Publish release

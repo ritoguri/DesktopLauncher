@@ -56,6 +56,7 @@ public partial class Launcher {
             m.Items.Add("レイアウト保存・切替", null, delegate { Reveal(); EditLayouts(); });
             m.Items.Add("時計・日付設定", null, delegate { Reveal(); EditClockPart(clock); });
             m.Items.Add("レイヤー管理", null, delegate { Reveal(); EditLayers(); });
+            m.Items.Add("音声通知設定", null, delegate { VoiceSettings(); });
             m.Items.Add("最新版を確認 (GitHub)", null, delegate { CheckUpdate(true); });
             var auto=new ToolStripMenuItem("完全自動更新") { Checked=preferences.AutoUpdate, CheckOnClick=true }; auto.Click+=delegate{preferences.AutoUpdate=auto.Checked;SavePreferences();}; m.Opening+=delegate{auto.Checked=preferences.AutoUpdate;};m.Items.Add(auto);
         }
