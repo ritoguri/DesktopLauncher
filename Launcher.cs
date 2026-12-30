@@ -14,7 +14,7 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: System.Reflection.AssemblyTitle("WidgeTribe")]
 [assembly: System.Reflection.AssemblyProduct("WidgeTribe")]
-[assembly: System.Reflection.AssemblyVersion("0.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.1.1.0")]
 [assembly: System.Reflection.AssemblyCompany("RITONA")]
 
 public class Entry

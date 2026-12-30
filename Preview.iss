@@ -1,7 +1,7 @@
 [Setup]
 AppId=RITONA.WidgeTribePreview
 AppName=WidgeTribe Preview
-AppVersion=0.1.0
+AppVersion=0.1.1
 AppPublisher=RITONA
 DefaultDirName={localappdata}\Programs\RITONA\WidgeTribePreview
 DisableDirPage=yes
@@ -9,7 +9,7 @@ PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\WidgeTribe.exe
 SetupIconFile=App.ico
 OutputDir=output
-OutputBaseFilename=WidgeTribe-Preview-0.1.0-Setup
+OutputBaseFilename=WidgeTribe-Preview-0.1.1-Setup
 Compression=lzma2
 WizardStyle=modern
 DisableProgramGroupPage=yes

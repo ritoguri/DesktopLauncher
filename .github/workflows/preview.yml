@@ -19,6 +19,10 @@ jobs:
           $src=(Get-ChildItem *.cs).FullName
           & $csc /nologo /codepage:65001 /target:winexe /win32icon:App.ico /out:WidgeTribe.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll /r:System.Web.Extensions.dll $src
           if($LASTEXITCODE){throw "Compile failed"}
+          & $csc /nologo /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:WidgeTribe.exe /out:LayerTests.exe "$PWD\tests\LayerTests.cs"
+          if ($LASTEXITCODE) { throw 'Layer test compilation failed' }
+          & .\LayerTests.exe
+          if ($LASTEXITCODE) { throw 'Layer tests failed' }
       - name: Build installer and smoke test
         shell: pwsh
         run: |
@@ -45,6 +49,6 @@ jobs:
           Get-FileHash $setup
       - uses: actions/upload-artifact@v4
         with:
-          name: WidgeTribe-Preview-0.1.0-Setup
+          name: WidgeTribe-Preview-0.1.1-Setup
           path: output/*.exe
           if-no-files-found: error

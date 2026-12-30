@@ -86,7 +86,7 @@ public partial class Launcher {
             var save=new Button{Text="現在の配置を保存",AutoSize=true}; var load=new Button{Text="選択した配置に切替",AutoSize=true};
             Func<string> path=delegate { string n=names.Text.Trim(); if(n.Length==0 || n.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || n=="." || n=="..") return null; return Path.Combine(LayoutFolder,n+".xml"); };
             save.Click+=delegate { string f=path(); if(f==null)return; if(File.Exists(f)&&MessageBox.Show("上書きしますか？","確認",MessageBoxButtons.YesNo)!=DialogResult.Yes)return; if(WriteXml(f,new LayoutSnapshot{WindowSize=ClientSize,Buttons=buttonPlacements,PaneLocation=paneLocation,PaneSize=paneSize,Preferences=preferences}))d.Close(); };
-            load.Click+=delegate { string f=path(); if(f==null||!File.Exists(f))return; var x=ReadLayout<LayoutSnapshot>(f,null); if(x==null||x.Buttons==null||x.Preferences==null)return; foreach(var restore in restoreButtons.Values)restore(); buttonPlacements=x.Buttons; paneLocation=x.PaneLocation; paneSize=x.PaneSize; preferences=x.Preferences; EnsureLayers(); SanitizeLayoutData(); ClientSize=x.WindowSize; WriteXml(ButtonPlacementFile,buttonPlacements); WriteXml(PaneLocationFile,paneLocation); WriteXml(PaneSizeFile,paneSize); SavePreferences(); TopMost=preferences.Pinned; pinButton.Text=TopMost?"固定解除":"前面固定"; ApplyTypography(); ApplyButtonPlacements(); RefreshList(); RebuildLayerBar(); d.Close(); };
+            load.Click+=delegate { string f=path(); if(f==null||!File.Exists(f))return; var x=ReadLayout<LayoutSnapshot>(f,null); if(x==null||x.Buttons==null||x.Preferences==null)return; foreach(var restore in restoreButtons.Values)restore(); buttonPlacements=x.Buttons; paneLocation=x.PaneLocation; paneSize=x.PaneSize; preferences=x.Preferences; EnsureLayers(); ReconcileLayerButtons(); ClientSize=x.WindowSize; WriteXml(ButtonPlacementFile,buttonPlacements); WriteXml(PaneLocationFile,paneLocation); WriteXml(PaneSizeFile,paneSize); SavePreferences(); TopMost=preferences.Pinned; pinButton.Text=TopMost?"固定解除":"前面固定"; ApplyTypography(); ApplyButtonPlacements(); RefreshList(); RebuildLayerBar(); d.Close(); };
             p.Controls.AddRange(new Control[]{new Label{Text="レイアウト名を入力または選択",AutoSize=true},names,save,load}); d.ShowDialog(this);
         }
     }
@@ -96,9 +96,37 @@ public partial class Launcher {
     private static readonly string[] HeaderButtonIds = { "clock-mode", "pin", "appearance", "hide", "agenda-widget" };
     private bool IsPanelManagedId(string id) { return id != null && (id.StartsWith("tab-", StringComparison.Ordinal) || ActionButtonIds.Contains(id)); }
     private bool IsCopyBlockedId(string id) { string b = id == null ? null : BaseId(id); return b != null && (ActionButtonIds.Contains(b) || HeaderButtonIds.Contains(b)); }
+    // A tab can have one independent placement on each layer.
+    public static bool RemoveDuplicateTabs(LauncherPreferences prefs) {
+        var seen = new HashSet<Tuple<string,string>>();
+        var names = new HashSet<string>(prefs.Layers.Select(l=>l.Name));
+        return prefs.Copies.RemoveAll(c=>{
+            if(c.Source==null || !c.Source.StartsWith("tab-",StringComparison.Ordinal))return false;
+            var dest=prefs.Assignments.Find(x=>x.Id==c.Id);
+            if(dest==null || !names.Contains(dest.Layer))return true;
+            var original=prefs.Assignments.Find(x=>x.Id==c.Source);
+            string layer=original!=null && names.Contains(original.Layer)?original.Layer:prefs.Layers[0].Name;
+            if(layer==dest.Layer && !prefs.RemovedButtons.Contains(c.Source))return true;
+            return !seen.Add(Tuple.Create(dest.Layer,c.Source));
+        })>0;
+    }
+    private void ReconcileLayerButtons(){
+        SanitizeLayoutData();
+        var valid=new HashSet<string>(preferences.Copies.Select(c=>c.Id));
+        foreach(var pair in movableButtons.Where(x=>x.Value.StartsWith("copy-")).ToArray()){
+            var c=preferences.Copies.Find(x=>x.Id==pair.Value);
+            if(c!=null && pair.Key.Tag as string==c.Source)continue;
+            movableButtons.Remove(pair.Key);
+            restoreButtons.Remove(pair.Key);
+            pair.Key.Dispose();
+        }
+        if(buttonPlacements.RemoveAll(p=>p.Id!=null && p.Id.StartsWith("copy-") && !valid.Contains(p.Id))>0)
+            WriteXml(ButtonPlacementFile,buttonPlacements);
+        foreach(var c in preferences.Copies)CreateCopy(c);
+    }
     private void SanitizeLayoutData() {
         bool dirty = preferences.Copies.RemoveAll(c => IsCopyBlockedId(c.Source)) > 0;
-        dirty |= preferences.Copies.RemoveAll(c => { if (c.Source == null || !c.Source.StartsWith("tab-", StringComparison.Ordinal)) return false; var a = preferences.Assignments.Find(x => x.Id == c.Id); return a == null || a.Layer == LayerOf(c.Source); }) > 0;
+        dirty |= RemoveDuplicateTabs(preferences);
         dirty |= preferences.Assignments.RemoveAll(a => a.Id != null && a.Id.StartsWith("copy-", StringComparison.Ordinal) && !preferences.Copies.Any(c => c.Id == a.Id)) > 0;
         dirty |= preferences.Assignments.RemoveAll(a => !preferences.Layers.Any(l => l.Name == a.Layer)) > 0;
         if (dirty) SavePreferences();
@@ -129,7 +157,7 @@ public partial class Launcher {
             add("表示切替",delegate{var l=preferences.Layers[layers.SelectedIndex];l.Hidden=!l.Hidden;});
             var assign=new Button{Text="選択したパーツをこのレイヤーへ",AutoSize=true}; assign.Click+=delegate{if(parts.SelectedIndex<0)return;string id=parts.SelectedIndex==ids.Count?ClockLayerId:ids[parts.SelectedIndex].Value;preferences.Assignments.RemoveAll(x=>x.Id==id);preferences.Assignments.Add(new LayerAssignment{Id=id,Layer=preferences.Layers[layers.SelectedIndex].Name});};
             var close=new Button{Text="保存して閉じる",AutoSize=true};close.Click+=delegate{d.Close();};
-            p.Controls.AddRange(new Control[]{new Label{Text="下の行ほど前面（ボタン対象）",AutoSize=true},layers,row,parts,assign,close});refresh();d.ShowDialog(this);SavePreferences(); foreach(var b in movableButtons.Keys)b.Visible=true;RefreshList();ApplyLayers();RebuildLayerBar();
+            p.Controls.AddRange(new Control[]{new Label{Text="下の行ほど前面（ボタン対象）",AutoSize=true},layers,row,parts,assign,close});refresh();d.ShowDialog(this);ReconcileLayerButtons();SavePreferences(); foreach(var b in movableButtons.Keys)b.Visible=true;RefreshList();ApplyLayers();RebuildLayerBar();
         }
     }
 }

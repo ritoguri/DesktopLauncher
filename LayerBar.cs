@@ -28,7 +28,7 @@ public partial class Launcher {
             var b=navigationMenu.SourceControl as Button; string id;
             assignLayerMenu.Visible=b!=null && movableButtons.TryGetValue(b,out id);
             assignLayerMenu.DropDownItems.Clear();
-            if(!assignLayerMenu.Visible)return;
+            if(!assignLayerMenu.Available)return;
             id=movableButtons[b];
             foreach(var layer in preferences.Layers) {
                 string name=layer.Name; var item=new ToolStripMenuItem(name){Checked=LayerOf(id)==name};
@@ -38,6 +38,7 @@ public partial class Launcher {
         RebuildLayerBar();
     }
     private void RefreshLayerVisibility() {
+        ReconcileLayerButtons();
         foreach(var b in movableButtons.Keys)b.Visible=true;
         ApplyLayerBackground(); RefreshList(); RebuildLayerBar();
     }
@@ -50,6 +51,7 @@ public partial class Launcher {
     }
     private void ResetLayer(LayerSpec layer) {
         if(MessageBox.Show(layer.Name+"の配置・サイズ・時計の外観を初期化しますか？","確認",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+        ReconcileLayerButtons();
         foreach(var pair in movableButtons.Where(x=>LayerOf(x.Value)==layer.Name)) { Action restore; if(restoreButtons.TryGetValue(pair.Key,out restore))restore(); buttonPlacements.RemoveAll(x=>x.Id==pair.Value); }
         layer.BackgroundOverride=null; ApplyLayerBackground();
         if(LayerOf(ClockLayerId)==layer.Name)preferences.Clock=new ClockPart();
