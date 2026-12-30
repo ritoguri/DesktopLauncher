@@ -1,0 +1,50 @@
+name: WidgeTribe product preview
+on:
+  push:
+    branches: [product-preview-0.1]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and check clean build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if(Get-ChildItem -Recurse -Include *.wav,*.mp3){throw "Unexpected audio"}
+          if(Select-String -Path *.cs -Pattern 'LegacyVoices|shift-card|shift-end|早番|遅番|DesktopLauncher|Update.ps1'){throw "Development defaults detected"}
+          $csc="$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $src=(Get-ChildItem *.cs).FullName
+          & $csc /nologo /codepage:65001 /target:winexe /win32icon:App.ico /out:WidgeTribe.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Xml.dll /r:System.Core.dll /r:System.Security.dll /r:System.Web.Extensions.dll $src
+          if($LASTEXITCODE){throw "Compile failed"}
+      - name: Build installer and smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if(!(Test-Path $iscc)){choco install innosetup -y --no-progress}
+          & $iscc Preview.iss
+          if($LASTEXITCODE){throw "ISCC failed"}
+          $setup=(Get-ChildItem output\*.exe).FullName
+          $root="$env:LOCALAPPDATA\Programs\RITONA\WidgeTribePreview"
+          $argsList='/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=preview.log'
+          $install=Start-Process $setup -ArgumentList $argsList -PassThru -Wait
+          if($install.ExitCode){Get-Content preview.log -Tail 20; throw "Install failed"}
+          if((Get-FileHash "$root\WidgeTribe.exe").Hash -ne (Get-FileHash WidgeTribe.exe).Hash){throw "Wrong binary"}
+          if(Get-ChildItem $root -Recurse -Include *.wav,*.mp3,*.cs,*.ps1){throw "Unexpected payload"}
+          $p=Start-Process "$root\WidgeTribe.exe" -PassThru
+          Start-Sleep -Seconds 6
+          if($p.HasExited){throw "App exited"}
+          if(Test-Path "$env:LOCALAPPDATA\RITONA\WidgeTribePreview\voice-rules.xml"){throw "Unexpected default rules"}
+          Stop-Process -Id $p.Id -Force
+          $p.WaitForExit()
+          $u=Start-Process "$root\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if($u.ExitCode -or (Test-Path "$root\WidgeTribe.exe")){throw "Uninstall failed"}
+          Get-FileHash $setup
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WidgeTribe-Preview-0.1.0-Setup
+          path: output/*.exe
+          if-no-files-found: error

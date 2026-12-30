@@ -12,7 +12,7 @@ public class LauncherPreferences {
     public ClockPart Date = new ClockPart();
     public string ActiveLayer;
     public bool ShowAllLayers;
-    public List<string> RemovedButtons = new List<string>(); public bool AutoUpdate; public bool Snap = true; public List<LayerCopy> Copies = new List<LayerCopy>();
+    public List<string> RemovedButtons = new List<string>();  public bool Snap = true; public List<LayerCopy> Copies = new List<LayerCopy>();
     public Rectangle LayerBarBounds;
     public bool LayerBarCollapsed;
     public int Opacity = 100;
@@ -47,8 +47,6 @@ public partial class Launcher {
         EnsureLayers();
         SanitizeLayoutData();
         SetupLayerBar(); SetupV19(menu);
-        SetupUpdateHistory(menu);
-        Shown += delegate { BeginInvoke(new MethodInvoker(ShowNewChanges)); CheckUpdate(false); };
         ApplyTypography();
         TopMost = preferences.Pinned; pin.Text = TopMost ? "固定解除" : "前面固定";
         foreach (ContextMenuStrip m in new[] { menu, navigationMenu }) {
@@ -57,8 +55,6 @@ public partial class Launcher {
             m.Items.Add("時計・日付設定", null, delegate { Reveal(); EditClockPart(clock); });
             m.Items.Add("レイヤー管理", null, delegate { Reveal(); EditLayers(); });
             m.Items.Add("音声通知設定", null, delegate { VoiceSettings(); });
-            m.Items.Add("最新版を確認 (GitHub)", null, delegate { CheckUpdate(true); });
-            var auto=new ToolStripMenuItem("完全自動更新") { Checked=preferences.AutoUpdate, CheckOnClick=true }; auto.Click+=delegate{preferences.AutoUpdate=auto.Checked;SavePreferences();}; m.Opening+=delegate{auto.Checked=preferences.AutoUpdate;};m.Items.Add(auto);
         }
     }
     private void ApplyTypography() {
@@ -71,13 +67,13 @@ public partial class Launcher {
         using (var d = new Form { Text="表示・起動設定", Width=420, Height=280, StartPosition=FormStartPosition.CenterParent, TopMost=TopMost }) {
             var panel = new FlowLayoutPanel { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false, Padding=new Padding(12) }; d.Controls.Add(panel);
             var startup = new CheckBox { Text="Windows起動時に自動起動", AutoSize=true };
-            using (var k=Registry.CurrentUser.OpenSubKey(RunKey)) startup.Checked=k!=null && k.GetValue("DesktopLauncher")!=null;
+            using (var k=Registry.CurrentUser.OpenSubKey(RunKey)) startup.Checked=k!=null && k.GetValue("RITONA.WidgeTribePreview")!=null;
             var pinned = new CheckBox { Text="最前面表示", AutoSize=true, Checked=TopMost };
             var opacity = new NumericUpDown { Minimum=30, Maximum=100, Value=Math.Max(30,Math.Min(100,preferences.Opacity)) };
             var font = new Button { Text="フォントを選択", AutoSize=true }; string name=preferences.FontName; float size=preferences.FontSize;
             font.Click += delegate { using(var f=new FontDialog { Font=new Font(name,size), MinSize=8, MaxSize=18 }) if(f.ShowDialog(d)==DialogResult.OK) { name=f.Font.Name; size=f.Font.Size; font.Text=name+" "+size; } };
             var save=new Button { Text="保存", AutoSize=true };
-            save.Click += delegate { try { using(var k=Registry.CurrentUser.CreateSubKey(RunKey)) { if(startup.Checked) k.SetValue("DesktopLauncher", "\""+Application.ExecutablePath+"\""); else k.DeleteValue("DesktopLauncher",false); } preferences.Pinned=pinned.Checked; preferences.Opacity=(int)opacity.Value; preferences.FontName=name; preferences.FontSize=size; TopMost=pinned.Checked; pinButton.Text=TopMost?"固定解除":"前面固定"; ApplyTypography(); SavePreferences(); d.Close(); } catch(Exception ex) { MessageBox.Show(ex.Message); } };
+            save.Click += delegate { try { using(var k=Registry.CurrentUser.CreateSubKey(RunKey)) { if(startup.Checked) k.SetValue("RITONA.WidgeTribePreview", "\""+Application.ExecutablePath+"\""); else k.DeleteValue("RITONA.WidgeTribePreview",false); } preferences.Pinned=pinned.Checked; preferences.Opacity=(int)opacity.Value; preferences.FontName=name; preferences.FontSize=size; TopMost=pinned.Checked; pinButton.Text=TopMost?"固定解除":"前面固定"; ApplyTypography(); SavePreferences(); d.Close(); } catch(Exception ex) { MessageBox.Show(ex.Message); } };
             panel.Controls.AddRange(new Control[]{startup,pinned,new Label{Text="透明度 (%)",AutoSize=true},opacity,font,save}); d.ShowDialog(this);
         }
     }

@@ -14,6 +14,7 @@ using Timer = System.Windows.Forms.Timer;
 
 [assembly: System.Reflection.AssemblyTitle("WidgeTribe")]
 [assembly: System.Reflection.AssemblyProduct("WidgeTribe")]
+[assembly: System.Reflection.AssemblyVersion("0.1.0.0")]
 [assembly: System.Reflection.AssemblyCompany("RITONA")]
 
 public class Entry
@@ -75,7 +76,7 @@ public partial class Launcher : Form
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
     private static readonly CultureInfo Japanese = CultureInfo.GetCultureInfo("ja-JP");
-    private readonly string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DesktopLauncher", "entries.xml");
+    private readonly string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RITONA", "WidgeTribePreview", "entries.xml");
     private string AppearanceFile { get { return Path.Combine(Path.GetDirectoryName(file), "appearance.xml"); } }
     private List<Entry> entries = new List<Entry>();
     private readonly Label clock = new Label();
@@ -151,60 +152,18 @@ public partial class Launcher : Form
     [DllImport("user32.dll")]
     private static extern bool UnregisterHotKey(IntPtr window, int id);
 
-    [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
-    private static extern void SHChangeNotify(uint evt, uint flags, string path, IntPtr unused);
-
-    // Keep the implicit Windows taskbar identity stable by pinning the same exe path.
-    private static void UpgradeTaskbarLinks(string exe)
-    {
-        try {
-            string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
-            if(!Directory.Exists(dir)) return;
-            Type type=Type.GetTypeFromProgID("WScript.Shell");
-            if(type==null) return;
-            object shell=Activator.CreateInstance(type);
-            foreach(string fileName in Directory.GetFiles(dir,"*.lnk")) {
-                try {
-                    object link=type.InvokeMember("CreateShortcut",System.Reflection.BindingFlags.InvokeMethod,null,shell,new object[]{fileName});
-                    Type lt=link.GetType();
-                    var get=System.Reflection.BindingFlags.GetProperty;
-                    var set=System.Reflection.BindingFlags.SetProperty;
-                    string target=(string)lt.InvokeMember("TargetPath",get,null,link,null);
-                    if(String.IsNullOrEmpty(target) || !String.Equals(Path.GetDirectoryName(target),Path.GetDirectoryName(exe),StringComparison.OrdinalIgnoreCase)) continue;
-                    if(!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(target),@"^(?:(?:DesktopLauncher|Consolidate)(?:-v[0-9]+)?\.exe|Start\.cmd)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
-                    if(!String.IsNullOrEmpty((string)lt.InvokeMember("Arguments",get,null,link,null))) continue;
-                    lt.InvokeMember("TargetPath",set,null,link,new object[]{exe});
-                    lt.InvokeMember("IconLocation",set,null,link,new object[]{exe+",0"});
-                    lt.InvokeMember("Description",set,null,link,new object[]{"WidgeTribe"});
-                    lt.InvokeMember("Save",System.Reflection.BindingFlags.InvokeMethod,null,link,null);
-                    SHChangeNotify(0x2000,5,fileName,IntPtr.Zero);
-                } catch(Exception e) { System.Diagnostics.Debug.WriteLine(e.Message); }
-            }
-        } catch(Exception e) { System.Diagnostics.Debug.WriteLine(e.Message); }
-    }
-
     [STAThread]
     public static void Main()
     {
-        string exe=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"WidgeTribe.exe");
-        // Older updaters compile and start a versioned executable.
-        if(!String.Equals(Application.ExecutablePath,exe,StringComparison.OrdinalIgnoreCase) &&
-           System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(Application.ExecutablePath),
-               @"^(DesktopLauncher|Consolidate)-v"+CurrentVersion+@"\.exe$",System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-           && File.Exists(exe)) {
-            try { System.Diagnostics.Process.Start(exe); return; }
-            catch(System.ComponentModel.Win32Exception) { }
-        }
         bool firstInstance;
-        using (var mutex = new Mutex(true, "Local\\RinaDesktopLauncher", out firstInstance))
+        using (var mutex = new Mutex(true, "Local\\RITONA.WidgeTribePreview", out firstInstance))
         {
             if (!firstInstance)
             {
                 MessageBox.Show("すでに起動しています。通知領域のWidgeTribeのアイコン、または Ctrl + Alt + Space で開けます。");
                 return;
             }
-            if(File.Exists(exe)) UpgradeTaskbarLinks(exe);
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Launcher());
@@ -213,7 +172,7 @@ public partial class Launcher : Form
 
     private Launcher()
     {
-        Text = "WidgeTribe";
+        Text = "WidgeTribe Preview";
         string iconPath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"App.ico");
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         if(File.Exists(iconPath)) {
@@ -519,7 +478,7 @@ public partial class Launcher : Form
             RefreshWeather();
             if (section == "カレンダー" && agendaDate != DateTime.Today) RefreshList(false);
             if (googleUrl.Length != 0 && !googleLoading && DateTime.UtcNow >= nextGoogleRefresh) RefreshGoogle();
-            PollUpdateNotice();
+
             CheckShiftEndAlert();
             CheckAlerts();
             if (DateTime.UtcNow >= nextTodoMaintenanceUtc) MaintainCompletedTodos();
@@ -1924,7 +1883,7 @@ public partial class Launcher : Form
                 "右クリックの表示・起動設定から最前面、Windows起動時の自動起動、透明度、フォントを設定できます。",
                 "右クリックのレイアウト保存・切替で現在の配置に名前を付けて保存できます。",
                 "右クリックの「音声通知設定」で通知を追加できます。時刻・曜日・音量を設定し、標準通知音、Windows読み上げ、WAV／MP3から選んで試聴してください。カレンダー連動では予定名にキーワードを含む日だけ通知します。前日指定時は曜日も前日基準です。",
-                "右クリックの最新版を確認 (GitHub) で正式リリースを確認できます。完全自動更新が有効な場合は更新を自動実行します。",
+                "製品テスト版の更新はアプリを終了してから新しいインストーラーを実行してください。",
                 "ランチャーが見えないときは通知領域のアイコン、または Ctrl + Alt + Space で表示してください。予定が表示されないときはGoogle連携と更新を確認してください。"
             });
             topics.Items.AddRange(names.ToArray());

@@ -10,7 +10,7 @@ using System.Threading;
 using System.Runtime.InteropServices;
 
 public class VoiceRule {
-    public string Id=Guid.NewGuid().ToString("N"), Name="通知", Kind="標準通知音", Message="", Audio="", Keyword="", Legacy="";
+    public string Id=Guid.NewGuid().ToString("N"), Name="通知", Kind="標準通知音", Message="", Audio="", Keyword="";
     public bool Enabled=true, Calendar, Yesterday;
     public int Minute=540, Days=127, Volume=60;
     public override string ToString(){
@@ -23,7 +23,6 @@ public class VoiceRule {
         if(!Calendar) return true;
         if(!connected || String.IsNullOrWhiteSpace(Keyword)) return false;
         var titles=events.Where(e=>e.When.Date==day && !e.Continues && !String.IsNullOrEmpty(e.Title)).Select(e=>e.Title);
-        if(Legacy!="" && titles.Any(t=>t.Contains("早番")) && titles.Any(t=>t.Contains("遅番"))) return false;
         return titles.Any(t=>t.IndexOf(Keyword,StringComparison.OrdinalIgnoreCase)>=0);
     }
 }
@@ -40,27 +39,12 @@ public partial class Launcher {
         using(var stream=File.Create(tmp)) new XmlSerializer(typeof(List<VoiceRule>)).Serialize(stream,rules);
         if(File.Exists(VoicePath)) File.Replace(tmp,VoicePath,null); else File.Move(tmp,VoicePath);
     }
-    public static List<VoiceRule> LegacyVoices(string root){
-        var list=new List<VoiceRule>();
-        foreach(bool early in new[]{true,false}) foreach(bool card in new[]{true,false}){
-            string wav=Path.Combine(root,card?"shift-card.wav":"shift-end.wav");
-            if(!File.Exists(wav)) continue;
-            string key=early?"早番":"遅番";
-            string id=(card?"card":"end")+(early?"early":"late");
-            list.Add(new VoiceRule{Id=id,Legacy=id,Name=key+(card?" タイムカード":" 終業"),Keyword=key,
-                Calendar=true,Yesterday=!early&&!card,Minute=early?(card?980:990):(card?945:30),Kind="音声ファイル",Audio=wav});
-        }
-        return list;
-    }
     private void LoadVoices(){
         if(voiceRules!=null)return;
         voiceRules=new List<VoiceRule>();
         try {
             if(File.Exists(VoicePath)){
                 using(var f=File.OpenRead(VoicePath))voiceRules=(List<VoiceRule>)new XmlSerializer(typeof(List<VoiceRule>)).Deserialize(f);
-            } else {
-                voiceRules=LegacyVoices(AppDomain.CurrentDomain.BaseDirectory);
-                if(voiceRules.Count>0)SaveVoices(voiceRules);
             }
         }catch(Exception e){tray.ShowBalloonTip(6000,Text,"音声通知の設定を確認してください。"+e.Message,ToolTipIcon.Warning);}
     }
@@ -228,7 +212,7 @@ public partial class Launcher {
                     if(kind.SelectedIndex==1&&msg.Text.Trim()==""){MessageBox.Show(d,"読み上げる文章を入力してください。");return null;}
                     if(kind.SelectedIndex==2&&!File.Exists(audio.Text)){MessageBox.Show(d,"WAVまたはMP3を選択してください。");return null;}
                 }
-                return new VoiceRule{Id=r.Id,Name=name.Text.Trim(),Enabled=on.Checked,Minute=time.Value.Hour*60+time.Value.Minute,Days=mask,Kind=kind.Text,Message=msg.Text.Trim(),Audio=audio.Text,Volume=(int)vol.Value,Calendar=cal.Checked,Yesterday=prev.Checked,Keyword=key.Text.Trim(),Legacy=r.Keyword==key.Text.Trim()?r.Legacy:""};
+                return new VoiceRule{Id=r.Id,Name=name.Text.Trim(),Enabled=on.Checked,Minute=time.Value.Hour*60+time.Value.Minute,Days=mask,Kind=kind.Text,Message=msg.Text.Trim(),Audio=audio.Text,Volume=(int)vol.Value,Calendar=cal.Checked,Yesterday=prev.Checked,Keyword=key.Text.Trim()};
             };
             preview.Click+=delegate{
                 var sample=read(true);if(sample==null)return;
