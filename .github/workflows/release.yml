@@ -37,7 +37,7 @@ jobs:
           if (!$icon) { throw 'Missing embedded icon' }
           $icon.Dispose()
           if (Get-ChildItem $dir -Filter *.wav) { throw 'Private audio included' }
-          & $csc /nologo /codepage:65001 "/r:$dir/WidgeTribe.exe" "/out:$dir/VoiceTests.exe" tests/VoiceTests.cs
+          & $csc /nologo /codepage:65001 "/r:$dir/WidgeTribe.exe" "/out:$dir/VoiceTests.exe" "$PWD\tests\VoiceTests.cs"
           if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed' }
           & "$dir/VoiceTests.exe"
           if ($LASTEXITCODE -ne 0) { throw 'Voice tests failed' }
