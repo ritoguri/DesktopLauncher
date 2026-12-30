@@ -48,7 +48,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Layer tests failed' }
           Remove-Item "$dir/LayerTests.exe"
           Compress-Archive -Path $dir -DestinationPath "dist/DesktopLauncher-v$v.zip"
+          $resources=@(Get-ChildItem $dir -File | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" })
+          (Get-Content tools/Repair.cs -Raw -Encoding utf8).Replace('VERSION_NUMBER',$v) | Set-Content dist/Repair.cs -Encoding utf8
+          & $csc /nologo /codepage:65001 /target:winexe /win32icon:App.ico "/out:dist/WidgeTribe-Repair-v$v.exe" /r:System.Windows.Forms.dll /r:System.Core.dll $resources "$PWD\dist\Repair.cs"
+          if ($LASTEXITCODE) { throw 'Repair build failed' }
           "VERSION_NUMBER=$v" >> $env:GITHUB_ENV
+      - name: Test repair and restart with local package
+        shell: powershell
+        timeout-minutes: 2
+        env:
+          WIDGETRIBE_TEST: '1'
+        run: .\tests\UpdateTest.ps1 -Version $env:VERSION_NUMBER
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WidgeTribe-Repair
+          path: dist/WidgeTribe-Repair-*.exe
       - name: Publish release
         shell: pwsh
         env:
@@ -57,5 +71,5 @@ jobs:
           $v = $env:VERSION_NUMBER
           $changes = (Get-Content CHANGELOG.txt -Raw -Encoding utf8) -split "\r?\n\r?\n", 2
           $changes[0] | Set-Content dist/notes.txt -Encoding utf8
-          gh release create "v$v" "dist/DesktopLauncher-v$v.zip" --target "${{ github.sha }}" --title "WidgeTribe v$v" --notes-file dist/notes.txt --latest
+          gh release create "v$v" "dist/DesktopLauncher-v$v.zip" "dist/WidgeTribe-Repair-v$v.exe" --target "${{ github.sha }}" --title "WidgeTribe v$v" --notes-file dist/notes.txt --latest
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }

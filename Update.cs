@@ -11,7 +11,7 @@ public partial class Launcher {
     private int lastNotifiedUpdate;
     private DateTime nextUpdateCheckUtc = DateTime.UtcNow.AddHours(1);
     private sealed class ReleaseNotice { public int Version; public string Url; public string Notes; }
-    private const int CurrentVersion=42;
+    private const int CurrentVersion=43;
     private Form historyWindow;
     private string SeenVersionPath {
         get { return Path.Combine(Path.GetDirectoryName(file),"last-seen-version.txt"); }
@@ -81,7 +81,7 @@ public partial class Launcher {
     }
 
     private void CheckUpdate(bool manual) {
-        if(updateBusy)return;
+        if(updateBusy || exiting || installingUpdate)return;
         updateBusy=true;
         var worker=new BackgroundWorker();
         worker.DoWork+=delegate(object sender,DoWorkEventArgs e){
@@ -109,15 +109,17 @@ public partial class Launcher {
             if(e.Error!=null){if(manual)MessageBox.Show(e.Error.Message,"更新確認");return;}
             var release=e.Result as ReleaseNotice;
             if(release==null){if(manual)MessageBox.Show("最新版です (v"+CurrentVersion+")");return;}
+            if(!manual && File.Exists(UpdatePauseFile))return;
             if(!manual && lastNotifiedUpdate==release.Version)return;
             lastNotifiedUpdate=release.Version;
             string url=release.Url;
             tray.ShowBalloonTip(8000,"WidgeTribe 更新のお知らせ","v"+CurrentVersion+" → v"+release.Version+" が利用できます。"+Environment.NewLine+NoticeSummary(release.Notes),ToolTipIcon.Info);
-            if(!preferences.AutoUpdate && !ShowReleaseNotice(release))return;
+            if(exiting || installingUpdate)return;
+            if((manual || !preferences.AutoUpdate) && !ShowReleaseNotice(release))return;
             try {
                 string script=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Update.ps1");
                 if(!File.Exists(script))throw new Exception("Update.ps1 がありません。");
-                Process.Start(new ProcessStartInfo("powershell.exe","-NoProfile -ExecutionPolicy Bypass -File \""+script+"\" -Url \""+url+"\" -LauncherPid "+Process.GetCurrentProcess().Id){UseShellExecute=false});
+                StartSafeUpdate(script,url);
             }catch(Exception ex){MessageBox.Show(ex.Message);}
         };
         worker.RunWorkerAsync();
@@ -135,6 +137,27 @@ public partial class Launcher {
             d.CancelButton=later;
             return d.ShowDialog(this)==DialogResult.OK;
         }
+    }
+    private bool installingUpdate;
+    private string UpdatePauseFile {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"update-paused.flag");}}
+    private void StartSafeUpdate(string script,string url){
+        string signal="Local\\WidgeTribeUpdate"+Guid.NewGuid().ToString("N");
+        var ready=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.ManualReset,signal);
+        var watch=new System.Windows.Forms.Timer{Interval=250};
+        Process child;
+        try {
+            string shell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+            child=Process.Start(new ProcessStartInfo(shell,"-NoProfile -ExecutionPolicy Bypass -File \""+script+"\" -Url \""+url+"\" -LauncherPid "+Process.GetCurrentProcess().Id+" -Signal "+signal){UseShellExecute=false,CreateNoWindow=true});
+        } catch {ready.Dispose();watch.Dispose();throw;}
+        installingUpdate=true;
+        watch.Tick+=delegate{
+            bool finished=child.HasExited;
+            if(!finished && (!ready.WaitOne(0) || shiftAudioBusy || Array.Exists(OwnedForms,f=>f.Modal)))return;
+            watch.Stop(); watch.Dispose(); ready.Dispose(); child.Dispose();
+            installingUpdate=false;
+            if(!finished){exiting=true;Close();}
+        };
+        watch.Start();
     }
     private void PollUpdateNotice() {
         if(DateTime.UtcNow<nextUpdateCheckUtc)return;
